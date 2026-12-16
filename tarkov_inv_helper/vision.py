@@ -13,6 +13,7 @@ read name picks the item; the icon only has to tell same-named items apart.
 import logging
 import re
 import threading
+from bisect import bisect_left, bisect_right
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from functools import lru_cache
@@ -32,6 +33,10 @@ EMPTY_GAP = 0.12  # an item must fit this much better than an empty cell
 NAME_MIN = 0.15  # icon score still needed when the item's name was read
 TEXT_MIN = 0.8  # OCR confidence below this counts as no text
 STASH_COLS = 10  # the stash is the rightmost grid this wide
+LEARNED_MIN = 0.6  # icon score needed against an icon learned from the game
+PRICE_MIN = 0.55  # icon score needed when the trader's price fits the item
+PRICE_TIE = 0.15  # a fitting price outweighs a slightly better icon match
+_PRICE = re.compile(r"\D{0,2}(\d{2,})")  # "₽3840" (the ruble sign may read as D)
 _POOL = ThreadPoolExecutor(4)  # OpenCV releases the GIL in matchTemplate
 
 
@@ -139,6 +144,51 @@ class IconIndex:
         self.feats = {
             k: np.stack([_feature(m, *k) for m in v]) for k, v in self.imgs.items()
         }
+        self.set_prices(items)
+        self.entries: dict[str, list] = {}
+        for k, ids in self.ids.items():
+            for j, i in enumerate(ids):
+                self.entries.setdefault(i, []).append((k, j))
+        # icons cut from the user's own screenshots, as (size, index) pairs
+        self.learned: dict[tuple[int, int], dict[str, int]] = {}
+
+    def learn(self, item_id: str, img: np.ndarray):
+        """Add (or replace) how an item really looks in the user's game.
+
+        tarkov.dev icons differ from the game's renders, and screens without
+        names (a trader's Sell screen) can only go by the icon.
+        """
+        h, w = img.shape[:2]
+        key = (round((w - 1) / S), round((h - 1) / S))
+        if (w, h) != (key[0] * S + 1, key[1] * S + 1) or min(key) < 1:
+            return
+        mine = self.learned.setdefault(key, {})
+        feat = _feature(img, *key)
+        if item_id in mine:
+            j = mine[item_id]
+            self.imgs[key][j] = img
+            self.feats[key][j] = feat
+            return
+        mine[item_id] = len(self.ids.setdefault(key, []))
+        self.entries.setdefault(item_id, []).append((key, mine[item_id]))
+        self.ids[key].append(item_id)
+        self.imgs.setdefault(key, []).append(img)
+        old = self.feats.get(key)
+        self.feats[key] = feat[None] if old is None else np.vstack([old, feat])
+
+    def set_prices(self, items: dict):
+        """What traders pay per unit, to find items by price on Sell screens."""
+        self.by_price = sorted(
+            (t["priceRUB"], i)
+            for i, it in items.items()
+            for t in it.get("sellToTrader") or []
+        )
+
+    def priced(self, unit: float) -> set[str]:
+        """Items some trader buys for about this much per unit."""
+        lo = bisect_left(self.by_price, (unit - max(1, unit * 0.03),))
+        hi = bisect_right(self.by_price, (unit + max(1, unit * 0.03), "~"))
+        return {i for _, i in self.by_price[lo:hi]}
 
     def __len__(self):
         return sum(len(v) for v in self.ids.values())
@@ -175,20 +225,21 @@ def load_reader():
     return _ocr
 
 
-def read_names(screen, cols, rows, scale) -> list[list[str]]:
-    """Normalized short name printed in each cell's top strip ("" if none)."""
+def _read(screen, cols, rows, scale, box) -> list[list[str]]:
+    """Text in the same box (x0, y0, x1, y1 within a cell) of every cell."""
     from rapidocr.ch_ppocr_rec.typings import TextRecInput
 
-    names = [[""] * len(cols) for _ in rows]
+    texts = [[""] * len(cols) for _ in rows]
     rec = load_reader()
     if not rec:
-        return names
+        return texts
+    bx0, by0, bx1, by1 = box
     crops, where = [], []
     for r, (y, _) in enumerate(rows):
-        y0, y1 = round((y + 1) * scale), round((y + 13) * scale)
+        y0, y1 = round((y + by0) * scale), round((y + by1) * scale)
         for c, (x, _) in enumerate(cols):
-            strip = screen[y0:y1, round((x + 1) * scale) : round((x + S) * scale)]
-            if strip.size and strip.max() > 150:  # names are light text
+            strip = screen[y0:y1, round((x + bx0) * scale) : round((x + bx1) * scale)]
+            if strip.size and strip.max() > 150:  # game text is light
                 crops.append(strip)
                 where.append((r, c))
     if crops:
@@ -198,8 +249,30 @@ def read_names(screen, cols, rows, scale) -> list[list[str]]:
             out = rec(TextRecInput(img=crops))
         for (r, c), text, conf in zip(where, out.txts, out.scores):
             if conf >= TEXT_MIN:
-                names[r][c] = norm_name(text)
-    return names
+                texts[r][c] = text.replace(" ", "")
+    return texts
+
+
+def read_labels(screen, cols, rows, scale):
+    """(names, prices, counts) per cell.
+
+    Stash screens print the short name top right; a trader's Sell screen
+    prints its price top left instead, and the stack size bottom right.
+    """
+    top = _read(screen, cols, rows, scale, (1, 1, S, 16))
+    prices = [
+        [int(m[1]) if (m := _PRICE.fullmatch(t)) else 0 for t in row] for row in top
+    ]
+    n_prices = sum(bool(p) for row in prices for p in row)
+    if n_prices * 2 < sum(
+        bool(t) for row in top for t in row
+    ):  # mostly names: stash screen
+        names = [[norm_name(t) for t in row] for row in top]
+        return names, None, None
+    names = [[""] * len(cols) for _ in rows]
+    low = _read(screen, cols, rows, scale, (S - 30, S - 14, S - 1, S - 1))
+    counts = [[int(t) if t.isdigit() and int(t) else 1 for t in row] for row in low]
+    return names, prices, counts
 
 
 def _named(index: "IconIndex", text: str, wide: bool) -> list:
@@ -363,7 +436,12 @@ def _shortlist(img, x, y, ws, hs, index: IconIndex) -> list:
         c = cv2.rotate(crop, cv2.ROTATE_90_COUNTERCLOCKWISE) if rotated else crop
         sims = feats @ _feature(c, *key)
         k = min(TOP_K, len(sims))
-        for j in np.argpartition(-sims, k - 1)[:k]:
+        best = set(np.argpartition(-sims, k - 1)[:k].tolist())
+        mine = list(index.learned.get(key, {}).values())
+        if mine:  # learned icons get their own places on the shortlist
+            k = min(TOP_K, len(mine))
+            best |= {mine[i] for i in np.argpartition(-sims[mine], k - 1)[:k]}
+        for j in best:
             out.append((float(sims[j]), ws, hs, key, int(j), rotated))
     return out
 
@@ -375,8 +453,9 @@ def _mask(ws: int, hs: int, rotated: bool) -> np.ndarray:
     Strip sizes were tuned on labelled screenshots.
     """
     m = np.full((hs * S + 1, ws * S + 1), 255, np.uint8)
-    m[:12] = 0  # short name
+    m[:16] = 0  # short name, or the price and its big ruble sign on traders
     m[-18:, :18] = 0  # weapon mod badge
+    m[-14:, -24:] = 0  # stack count
     return cv2.rotate(m, cv2.ROTATE_90_COUNTERCLOCKWISE) if rotated else m
 
 
@@ -435,9 +514,49 @@ def _edges(h, v, cols, rows):
     return tops, lefts
 
 
+def _similar(img, x, y, cd, index) -> float:
+    """Feature similarity of a candidate (ws, hs, key, j, rotated) at x, y."""
+    ws, hs, key, j, rotated = cd
+    crop = img[y : y + hs * S + 1, x : x + ws * S + 1]
+    if crop.shape[:2] != (hs * S + 1, ws * S + 1):
+        return -1.0
+    if rotated:
+        crop = cv2.rotate(crop, cv2.ROTATE_90_COUNTERCLOCKWISE)
+    return float(index.feats[key][j] @ _feature(crop, *key))
+
+
+def _price_candidates(index, grid, counts, r, c, price) -> set:
+    """Items a trader buys for the price shown on the item starting at r, c.
+
+    The price is for the whole stack; its size is printed bottom right.
+    """
+    if not price:
+        return set()
+    rows, cols = len(counts), len(counts[0])
+    out = set()
+    stacks = {
+        counts[rr][cc]
+        for rr in range(r, min(r + MAX_SLOTS, rows))
+        for cc in range(c, min(c + MAX_SLOTS, cols))
+    }
+    for n in stacks:
+        for item_id in index.priced(price / n):
+            for key, j in index.entries.get(item_id, ()):
+                for rotated in (False, True) if key[0] != key[1] else (False,):
+                    ws, hs = key[::-1] if rotated else key
+                    if (
+                        r + hs <= rows
+                        and c + ws <= cols
+                        and counts[r + hs - 1][c + ws - 1] == n
+                        and _fits(grid, r, c, ws, hs)
+                    ):
+                        out.add((ws, hs, key, j, rotated))
+    return out
+
+
 def _fits(grid, r, c, ws, hs) -> bool:
     """Free, outlined like one item, and no other item's name inside."""
-    taken, labelled, tops, lefts = grid
+    taken, labelled, priced, tops, lefts, outline = grid
     if (
         r < 0
         or c < 0
@@ -451,10 +570,14 @@ def _fits(grid, r, c, ws, hs) -> bool:
         taken[r : r + hs, c : c + ws].any()
         or labelled[r + 1 : r + hs, c : c + ws].any()
         or labelled[r, c : c + ws - 1].any()
+        or priced[r : r + hs, c : c + ws].sum() > priced[r, c]
         or (tops[r + 1 : r + hs, c : c + ws] > 0.85).any()
         or (lefts[r : r + hs, c + 1 : c + ws] > 0.85).any()
-        or (tops[[r, r + hs], c : c + ws] < 0.15).any()
-        or (lefts[r : r + hs, [c, c + ws]] < 0.15).any()
+        or outline
+        and (
+            (tops[[r, r + hs], c : c + ws] < 0.15).any()
+            or (lefts[r : r + hs, [c, c + ws]] < 0.15).any()
+        )
     )
 
 
@@ -476,13 +599,14 @@ def scan(
     h_lines, v_lines = _line_masks(img)
     out = []
     for cols, rows in stash_only(find_grids(img, (h_lines, v_lines))):
-        names = read_names(screen, cols, rows, scale)
-        # a known name marks the top right cell of an item
+        names, prices, counts = read_labels(screen, cols, rows, scale)
+        # a known name marks the top right cell of an item, a price the top left
         labelled = np.array([[n in index.by_name for n in row] for row in names])
+        priced = np.array(prices, bool) if prices else np.zeros_like(labelled)
         tops, lefts = _edges(h_lines, v_lines, cols, rows)
         taken = np.zeros((len(rows), len(cols)), bool)
-
-        grid = (taken, labelled, tops, lefts)
+        # outlines are faint on Sell screens, where prices mark the items
+        grid = (taken, labelled, priced, tops, lefts, prices is None)
 
         for r in range(len(rows)):
             for c in range(len(cols)):
@@ -506,8 +630,18 @@ def scan(
                                 and _fits(grid, r, c, ws, hs)
                             ):
                                 named.add((ws, hs, key, j, rotated))
+                price = prices[r][c] if prices else 0
+                costs = _price_candidates(index, grid, counts, r, c, price)
+                if len(costs) > VERIFY:  # cheap prices fit many items
+                    costs = set(
+                        sorted(costs, key=lambda cd: -_similar(img, x, y, cd, index))[
+                            :VERIFY
+                        ]
+                    )
                 top = list(
-                    {cd[1:] for cd in sorted(cands, reverse=True)[:VERIFY]} | named
+                    {cd[1:] for cd in sorted(cands, reverse=True)[:VERIFY]}
+                    | named
+                    | costs
                 )
                 scores = _POOL.map(
                     lambda cd, x=x, y=y: _verify(
@@ -520,8 +654,22 @@ def scan(
                     continue
                 by_name = [sc for sc in scored if sc[1:] in named]
                 read = bool(by_name) and max(by_name)[0] >= NAME_MIN
+                learned = [
+                    sc
+                    for sc in scored
+                    if sc[4] in index.learned.get(sc[3], {}).values()
+                ]
+                good = [sc for sc in scored if sc[1:] in costs and sc[0] >= PRICE_MIN]
+                if price or prices is None:  # unpriced on Sell screens: be strict
+                    good += [sc for sc in learned if sc[0] >= LEARNED_MIN]
                 if read:
                     score, ws, hs, key, j, rotated = max(by_name)
+                elif good:
+                    score, ws, hs, key, j, rotated = max(
+                        good, key=lambda sc: sc[0] + PRICE_TIE * (sc[1:] in costs)
+                    )
+                    if labelled[r, c + ws - 1]:
+                        continue
                 else:
                     score, ws, hs, key, j, rotated = max(scored)
                     # a known name on it that did not match: wrong icon
@@ -546,6 +694,24 @@ def scan(
                     )
                 )
     return _dedupe(out)
+
+
+def learn_from(screen, dets: list[Detection], scale: float | None = None) -> list:
+    """(item id, icon) for every item whose name was read, cut from screen."""
+    if scale is None:
+        scale = scale_for(screen.shape[1], screen.shape[0])
+    out = []
+    for d in dets:
+        if not d.by_name:
+            continue
+        crop = screen[d.y : d.y + d.h, d.x : d.x + d.w]
+        ws, hs = round((d.w / scale - 1) / S), round((d.h / scale - 1) / S)
+        if d.rotated:
+            ws, hs = hs, ws
+            crop = cv2.rotate(crop, cv2.ROTATE_90_COUNTERCLOCKWISE)
+        icon = cv2.resize(crop, (ws * S + 1, hs * S + 1), interpolation=cv2.INTER_AREA)
+        out.append((d.item_id, icon))
+    return out
 
 
 _CHECK = cv2.imread(

@@ -149,6 +149,18 @@ class Needs(unittest.TestCase):
         self.assertIn("nuts", needs)
         self.assertEqual(len(needs["ledx"]), 2)
 
+    def test_quests_above_level_cutoff_are_skipped(self):
+        g = game()
+        g.tasks["t-open"]["minPlayerLevel"] = 10
+        g.tasks["t-done"]["taskRequirements"] = [{"task": "t-open"}]
+        g.tasks["t-open"]["taskRequirements"] = [{"task": "t-done"}]  # a loop
+        self.assertEqual(advisor.unlock_levels(g.tasks)["t-done"], 10)
+        needs = advisor.collect_needs(g, None, 9)
+        self.assertNotIn("bolts", needs)
+        self.assertNotIn("nuts", needs)  # unlocks after t-open
+        self.assertIn("ledx", needs)  # hideout needs stay
+        self.assertIn("bolts", advisor.collect_needs(g, None, 10))
+
 
 class Advise(unittest.TestCase):
     def setUp(self):
@@ -182,6 +194,25 @@ class Advise(unittest.TestCase):
         adv = Advisor(game(), None, {"player_level": 10})
         self.assertEqual(adv.advise([("nuts", None)])[0].flea_net, 0)
 
+    def test_holds_for_flea_level_when_close_and_worth_it(self):
+        g = game()
+        g.items["bolts"]["minLevelForFlea"] = 25  # trader 5000, flea net ~28k
+
+        def advise(level, iid="bolts"):
+            done = [{"id": t, "complete": True} for t in ("t-open", "t-done")]
+            progress = {"playerLevel": level, "tasksProgress": done}
+            adv = Advisor(g, progress, {"flea_min_gain": 5000})
+            return adv.advise([(iid, None)])[0]
+
+        a = advise(23)
+        self.assertEqual((a.action, a.flea_level, a.flea_net), ("KEEP", 25, 0))
+        self.assertEqual(advisor.label(a)[0], "KEEP Flea")
+        self.assertIn("level 25", a.where)
+        self.assertEqual(advise(21).action, "TRADER")  # 4 levels: too far
+        self.assertEqual(advise(25).action, "FLEA")
+        # nuts: flea beats the trader by ~3.3k, under 5k per level to go
+        self.assertEqual(advise(13, "nuts").action, "TRADER")
+
     def test_labels(self):
         keep, flea = self.adv.advise([("bolts", True), ("bolts", True)])
         self.assertEqual(advisor.label(keep), ("KEEP Quest", "Open task"))
@@ -205,7 +236,7 @@ class Ammo(unittest.TestCase):
         ammo("bcp", "Caliber762x51", 37)
         ammo("flare", "Caliber26x75", 0)
         pack = item("pack", trader=9000, types=["ammo", "ammoBox", "noFlea"])
-        pack["containsItems"] = [{"item": {"id": "ap63"}, "count": 50}]
+        pack["containsItems"] = [{"item": "ap63", "count": 50}]
         g.items["pack"] = pack
         self.g = g
 
@@ -240,7 +271,7 @@ class Ammo(unittest.TestCase):
             "unknown-pack", trader=9000, types=["ammo", "ammoBox"]
         )
         self.g.items["unknown-pack"]["containsItems"] = [
-            {"item": {"id": "missing-round"}, "count": 50}
+            {"item": "missing-round", "count": 50}
         ]
         self.g.items["missing-pen"] = item("missing-pen", trader=300, types=["ammo"])
         self.g.items["missing-pen"]["properties"] = {

@@ -49,11 +49,14 @@ PATH**) and double-click `run.bat`.
 
 ## Use
 
-1. Open your stash on the **Character** screen (best: item names are shown
-   there). On a trader's Sell screen the game shows prices instead of names, so
-   only items with a clear icon match are marked.
+1. Open your stash on the **Character** screen or on a trader's **Sell**
+   screen. Scan the Character screen once first: there the game shows item
+   names, and the app saves how each found item looks in your game. Trader
+   screens show prices instead of names, and the app uses those saved icons
+   plus the price to recognize items there.
 2. Press **F8**. After 1-3 seconds every recognized item gets a colored frame:
-   - amber: keep, with the quest or hideout level that needs it
+   - amber: keep, with the quest or hideout level that needs it, or the level
+     at which you can sell it on the flea
    - green: sell to the trader shown
    - blue: sell on the flea market
    - gray: nobody buys it
@@ -84,6 +87,16 @@ trader.
   BS, BP and 7N40, 5.56 keeps SSA AP, M995, M855A1 and M856A1.
 - **Flea only if it pays ₽ more**: the flea must beat the best trader by this
   much (and by at least 10%), since listing takes time.
+- **Keep for quests up to level**: quests that unlock above this level (by
+  their own level or any quest before them) are ignored, so items only they
+  need are sold like anything else. 79 (default) keeps items for every quest.
+  The endgame quests: **Collector** (Fence, Kappa, 44 rare found-in-raid
+  items) and Ragman's Textile, Old Patterns, Special Offer and Antique
+  Enthusiast unlock at 42; Skier's Fair Price at 45; Skier's Get a Foothold,
+  Profit Retention, Safety Guarantee, A Life Lesson, Never Too Late To Learn,
+  Profitable Venture and Fence's The Choice at 50. Set 41 to sell items for
+  all of these, 49 to keep Collector items but sell for the level 50 quests.
+  Hideout needs are always kept.
 
 Prices refresh every 15 minutes, or with **Refresh prices**.
 
@@ -100,19 +113,25 @@ Prices refresh every 15 minutes, or with **Refresh prices**.
   clearly not FIR is not kept for needs that require FIR. When it is not sure,
   it keeps the item.
 - Flea value = lowest current listing minus the listing fee (tarkov.dev's
-  formula). Items that are flea-banned or above your level are never sent to
-  the flea.
+  formula). Flea-banned items are never sent to the flea.
+- Flea level: the flea opens at level 15 and many items need a higher level
+  (20, 25, 30, 35 or 40, from tarkov.dev). If you reach an item's level within
+  3 levels and the flea then pays more than the best trader by **Flea only if
+  it pays ₽ more** for every level still to go (default: 5k for 1 level, 10k
+  for 2, 15k for 3), the item is kept with `KEEP Flea`, `Lvl 25` and the price.
+  Otherwise it goes to the trader now. Your level comes from TarkovTracker
+  (keep it up to date there), or from **Level** without a token.
 
 ## Limits
 
-- Values are per item. Ammo and other stacks show the price of one round, the
-  stack size is not read.
+- Values are per item. Ammo and other stacks show the price of one round.
 - Assembled weapons usually are not recognized (their icon depends on the
   attachments). Unknown items are left unmarked.
 - Items with the same short name and a similar icon (for example magazine
   variants) can be mixed up.
-- Without readable names (a trader's Sell screen) only clear icon matches are
-  marked, and the game's icons differ from tarkov.dev's, so expect fewer items.
+- On a trader's Sell screen, items the app has not seen on the Character
+  screen yet are found only by price and a close icon match, so some are left
+  unmarked until you scan the Character screen once.
 - The game must be in English and on the main monitor.
 - Only items on screen count. If a quest needs 2 and you have 2 more further
   down the stash, the scan still says keep for the ones it sees.
@@ -135,7 +154,14 @@ what was detected to `%LOCALAPPDATA%\TarkovInvHelper\debug`. Logs are in
    icon (template matching against tarkov.dev icons drawn like the game draws
    them) to pick the right variant. Without a name, only a strong icon match
    that also beats an empty cell counts.
-6. Prices, quests and hideout data come from the same tarkov.dev JSON API
+6. Items found by name are cut out of the screenshot and saved to
+   `%LOCALAPPDATA%\TarkovInvHelper\learned`, so later scans compare against
+   your game's own icons.
+7. On a trader's Sell screen the top left of each item shows the trader's price
+   and the bottom right the stack size. Price divided by stack size is matched
+   against tarkov.dev's trader prices (within 3%) to shortlist items, and the
+   icon decides between them.
+8. Prices, quests and hideout data come from the same tarkov.dev JSON API
    RatScanner uses; progress from the TarkovTracker API.
 
 ## Development

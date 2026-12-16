@@ -16,6 +16,8 @@ MAX_OPTIONS = 5
 AMMO_KEEP = {"off": 0, "best": 0.8, "good": 0.65, "most": 0.5}
 AMMO_ALWAYS_PEN = 50  # beats class 5 armor and up: worth keeping in any caliber
 AMMO_MIN_PEN = 15  # flares, grenades and junk rounds never count
+MAX_LEVEL = 79  # highest player level: a quest cutoff here keeps every quest
+FLEA_WAIT_LEVELS = 3  # hold an item for the flea if it unlocks this soon
 
 
 @dataclass
@@ -42,6 +44,7 @@ class Advice:
     fir: bool | None = None
     pen: int = 0  # ammo penetration, 0 if not ammo
     ammo_rank: str = ""  # e.g. "#2/9" within its caliber
+    flea_level: int = 0  # kept until this level unlocks it on the flea
 
 
 def flea_fee(price: int, base: int, ti: float, tr: float, intel3: bool = False) -> int:
@@ -57,8 +60,36 @@ def flea_fee(price: int, base: int, ti: float, tr: float, intel3: bool = False) 
     return round(fee * (0.7 if intel3 else 1))
 
 
-def collect_needs(game, progress: dict | None) -> dict[str, list[Need]]:
-    """Open quest and hideout item needs, minus TarkovTracker progress."""
+def unlock_levels(tasks: dict) -> dict[str, int]:
+    """Per task id: the player level it unlocks at, prerequisites included."""
+    out = {tid: task.get("minPlayerLevel") or 0 for tid, task in tasks.items()}
+    # Propagate prerequisite levels to a fixed point. This handles cycles without
+    # recursion and gives every task in a cycle the highest level in that cycle.
+    changed = True
+    while changed:
+        changed = False
+        for tid, task in tasks.items():
+            required = max(
+                (
+                    out[r["task"]]
+                    for r in task.get("taskRequirements") or []
+                    if r.get("task") in out
+                ),
+                default=0,
+            )
+            if required > out[tid]:
+                out[tid] = required
+                changed = True
+    return out
+
+
+def collect_needs(
+    game, progress: dict | None, max_level: int = MAX_LEVEL
+) -> dict[str, list[Need]]:
+    """Open quest and hideout item needs, minus TarkovTracker progress.
+
+    Quests that unlock above max_level are left out, so their items can be sold.
+    """
     done_tasks, obj_done, obj_count = set(), set(), {}
     built, part_count = set(), {}
     faction = None
@@ -80,8 +111,9 @@ def collect_needs(game, progress: dict | None) -> dict[str, list[Need]]:
         faction = progress.get("pmcFaction")
 
     needs: dict[str, list[Need]] = defaultdict(list)
+    unlock = unlock_levels(game.tasks) if max_level < MAX_LEVEL else {}
     for task in game.tasks.values():
-        if task["id"] in done_tasks:
+        if task["id"] in done_tasks or unlock.get(task["id"], 0) > max_level:
             continue
         side = task.get("factionName", "Any")
         if faction and side not in ("Any", faction):
@@ -168,7 +200,9 @@ class Advisor:
     ):
         s = settings or {}
         self.game = game
-        self.needs = collect_needs(game, progress)
+        self.needs = collect_needs(
+            game, progress, int(s.get("quest_max_level", MAX_LEVEL))
+        )
         level = (progress or {}).get("playerLevel") or s.get("player_level", 15)
         self.level = int(level)
         self.flea_min_gain = int(s.get("flea_min_gain", 5000))
@@ -178,17 +212,19 @@ class Advisor:
         self.ammo_keep = AMMO_KEEP.get(ammo_mode, AMMO_KEEP["good"])
         self.ammo = ammo_table(game.items)
         flea = game.flea
-        self.flea_ok = flea.get("enabled", True) and self.level >= flea.get(
-            "minPlayerLevel", 15
-        )
+        self.flea_on = flea.get("enabled", True)
+        self.flea_level = flea.get("minPlayerLevel", 15)
         self.ti = flea.get("sellOfferFeeRate", 0.05)
         self.tr = flea.get("sellRequirementFeeRate", 0.05)
         self.intel3 = bool(s.get("intel_center_3", False))
         excluded = set(s.get("excluded_traders", []))
         self.traders = {k: v for k, v in game.traders.items() if v not in excluded}
 
-    def price(self, item: dict) -> tuple[str, int, int]:
-        """(best trader name, its price, flea net after fee) for one item."""
+    def price(self, item: dict) -> tuple[str, int, int, int]:
+        """(best trader, its price, flea net after fee, level the flea needs).
+
+        The flea net is given even when the player's level is still too low.
+        """
         best_t, best_p = "", 0
         for s in item.get("sellToTrader") or []:
             name = self.traders.get(s["trader"])
@@ -196,23 +232,19 @@ class Advisor:
                 best_t, best_p = name, s["priceRUB"]
         flea_net = 0
         listing = item.get("lastLowPrice") or item.get("avg24hPrice") or 0
-        if (
-            self.flea_ok
-            and listing
-            and "noFlea" not in item["types"]
-            and self.level >= (item.get("minLevelForFlea") or 0)
-        ):
+        if self.flea_on and listing and "noFlea" not in item["types"]:
             fee = flea_fee(
                 listing, item.get("basePrice") or 0, self.ti, self.tr, self.intel3
             )
             flea_net = listing - fee
-        return best_t, best_p, flea_net
+        level = max(self.flea_level, item.get("minLevelForFlea") or 0)
+        return best_t, best_p, flea_net, level
 
     def round_of(self, item: dict) -> dict:
         """The round an ammo item is, or that an ammo pack holds."""
         if "ammoBox" in (item.get("types") or []):
-            inner = (item.get("containsItems") or [{}])[0].get("item") or {}
-            return self.ammo.get(inner.get("id"), {})
+            inner = (item.get("containsItems") or [{}])[0].get("item")
+            return self.ammo.get(inner, {})  # the JSON API gives the round's id
         return self.ammo.get(item.get("id"), {})
 
     def good_ammo(self, r: dict) -> bool:
@@ -236,7 +268,9 @@ class Advisor:
         for iid, fir in items:
             item = self.game.items[iid]
             size = (item.get("width") or 1) * (item.get("height") or 1)
-            trader, tp, fn = self.price(item)
+            trader, tp, later, flea_lvl = self.price(item)
+            fn = later if self.level >= flea_lvl else 0
+            wait = flea_lvl - self.level if later and not fn else 0
             best = max(tp, fn)
             a = Advice(
                 iid,
@@ -268,6 +302,16 @@ class Advisor:
                     f"Good ammo: pen {a.pen}, {a.ammo_rank} of {rnd['caliber']}"
                     f" (best {rnd['best']})"
                 )
+            elif 0 < wait <= FLEA_WAIT_LEVELS and later - tp >= max(
+                self.flea_min_gain * wait, tp * 0.1
+            ):
+                # each level still to go must be worth the margin again
+                a.action, a.price, a.flea_level = "KEEP", later, flea_lvl
+                a.per_slot = later // size
+                a.where = (
+                    f"Flea at level {flea_lvl}: {_k(later)} ₽"
+                    f" (+{_k(later - tp)} vs {trader or 'no trader'})"
+                )
             elif fn > 0 and fn - tp >= max(self.flea_min_gain, tp * 0.1):
                 a.action, a.where, a.price = "FLEA", "Flea", fn
             elif tp > 0:
@@ -280,6 +324,8 @@ class Advisor:
 
 def label(a: Advice) -> tuple[str, str]:
     """Two short overlay lines for an advice."""
+    if a.flea_level:
+        return "KEEP Flea", f"Lvl {a.flea_level} {_k(a.price)} ₽"
     if a.action == "KEEP" and not a.needs:
         return "KEEP Ammo", f"Pen {a.pen} {a.ammo_rank}"
     if a.action == "KEEP":

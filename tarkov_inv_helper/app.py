@@ -25,6 +25,7 @@ DEFAULTS = {
     "player_level": 15,
     "flea_min_gain": 5000,
     "ammo_keep": "good",
+    "quest_max_level": advisor.MAX_LEVEL,
 }
 COLORS = {
     "KEEP": "#f2a516",
@@ -37,6 +38,7 @@ TRANSPARENT = "#010203"
 # Keep ammo setting: share of its caliber's best penetration, see advisor
 AMMO_LABELS = {"best": "Best", "good": "Good", "most": "Most", "off": "Off"}
 REFRESH_MS = 15 * 60 * 1000
+LEARNED = data.data_dir() / "learned"  # item icons cut from the user's game
 log = logging.getLogger("tih")
 
 
@@ -221,6 +223,7 @@ class App:
         self.v_level = tk.IntVar(value=s["player_level"])
         self.v_gain = tk.IntVar(value=s["flea_min_gain"])
         self.v_ammo = tk.StringVar(value=AMMO_LABELS.get(s["ammo_keep"], "Good"))
+        self.v_quests = tk.IntVar(value=s["quest_max_level"])
 
         def field(row, col, text, widget):
             ttk.Label(top, text=text, style="Muted.TLabel").grid(
@@ -247,6 +250,12 @@ class App:
             ttk.Entry(top, textvariable=self.v_token, show="*", width=26),
         )
         field(0, 4, "Hotkey", ttk.Entry(top, textvariable=self.v_hotkey, width=10))
+        field(
+            0,
+            6,
+            "Keep for quests up to level",
+            ttk.Spinbox(top, from_=1, to=79, textvariable=self.v_quests, width=4),
+        )
         field(
             1,
             0,
@@ -364,6 +373,7 @@ class App:
             player_level=int(self.v_level.get()),
             flea_min_gain=int(self.v_gain.get()),
             ammo_keep={v: k for k, v in AMMO_LABELS.items()}[self.v_ammo.get()],
+            quest_max_level=int(self.v_quests.get()),
         )
         save_settings(self.settings)
         if old["hotkey"] != self.settings["hotkey"]:
@@ -419,10 +429,19 @@ class App:
                 )
                 say("Preparing icons...")
                 index = vision.IconIndex(icons, game.items)
+                for f in LEARNED.glob("*.png"):
+                    try:
+                        icon = cv2.imdecode(np.fromfile(f, np.uint8), cv2.IMREAD_COLOR)
+                    except OSError:
+                        log.exception("Could not read learned icon %s", f)
+                        continue
+                    if icon is not None and f.stem in game.items:
+                        index.learn(f.stem, icon)
                 say("Loading the item name reader...")
                 vision.load_reader()
             else:
                 index = self.index
+                index.set_prices(game.items)
             progress = None
             if s["tracker_token"]:
                 say("Loading your TarkovTracker progress...")
@@ -475,10 +494,27 @@ class App:
             t = time.time()
             dets = vision.scan(shot, self.index)
             advice = self.adv.advise([(d.item_id, d.fir) for d in dets])
+            self._learn(shot, dets)
             self.events.put(("scanned", shot, dets, advice, time.time() - t))
         except Exception as e:
             log.exception("scan")
             self.events.put(("error", f"Scan failed: {e}"))
+
+    def _learn(self, shot, dets):
+        """Remember how named items look in this game, for Sell screens."""
+        try:
+            LEARNED.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            log.exception("Could not create learned icon directory %s", LEARNED)
+            return
+        for item_id, icon in vision.learn_from(shot, dets):
+            self.index.learn(item_id, icon)
+            ok, png = cv2.imencode(".png", icon)
+            if ok:  # tofile copes with non-ASCII user folders on Windows
+                try:
+                    png.tofile(LEARNED / f"{item_id}.png")
+                except OSError:
+                    log.exception("Could not save learned icon for %s", item_id)
 
     def _show(self, shot, dets, advice, secs):
         self.last = (shot, dets, advice)
@@ -512,8 +548,11 @@ class App:
         known = sum(a.action != "NONE" for a in advice)
         key = self.settings["hotkey"]
         hint = ""
-        if dets and not any(d.by_name for d in dets):
-            hint = " Item names are hidden here; scan on the Character screen for best results."
+        if not self.index.learned and not any(d.by_name for d in dets):
+            hint = (
+                " Tip: scan your stash once on the Character screen too, so the"
+                " app learns how your items look on trader screens."
+            )
         self.status.set(
             f"Found {len(dets)} items ({known} priced) in {secs:.1f}s. {key} hides the overlay.{hint}"
         )

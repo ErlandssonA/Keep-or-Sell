@@ -99,6 +99,29 @@ class Scan(unittest.TestCase):
         dets = vision.scan(big, self.index, scale=sc)
         self.assertEqual(self.found(dets, sc), sorted(PLACED))
 
+    def test_learned_icons_replace_per_item(self):
+        index = vision.IconIndex(Path(self.tmp.name), {})  # no tarkov.dev icons
+        icon = self.img[30 : 30 + S + 1, 40 : 40 + S + 1].copy()
+        index.learn("a", icon)
+        index.learn("a", icon[::-1].copy())  # newer look replaces the old one
+        index.learn("x", np.zeros((10, 10, 3), np.uint8))  # not a grid size
+        self.assertEqual(index.ids[(1, 1)], ["a"])
+        self.assertEqual(index.entries["a"], [((1, 1), 0)])
+        self.assertTrue((index.imgs[(1, 1)][0] == icon[::-1]).all())
+
+    def test_items_found_by_trader_price(self):
+        index = vision.IconIndex.__new__(vision.IconIndex)
+        index.set_prices(
+            {
+                "ps": {"sellToTrader": [{"priceRUB": 96}, {"priceRUB": 57}]},
+                "bp": {"sellToTrader": [{"priceRUB": 444}]},
+                "junk": {},
+            }
+        )
+        self.assertEqual(index.priced(3840 / 40), {"ps"})
+        self.assertEqual(index.priced(450), {"bp"})  # within 3%
+        self.assertEqual(index.priced(200), set())
+
     def test_scale_for_resolutions(self):
         self.assertEqual(vision.scale_for(1920, 1080), 1)
         self.assertAlmostEqual(vision.scale_for(2560, 1440), 4 / 3)
