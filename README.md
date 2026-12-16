@@ -38,6 +38,30 @@ It only looks at your screen. It never touches the game: see
 
 Requirements: Windows 10 or 11, the game in English, on your main monitor.
 
+### If Windows or your antivirus blocks it
+
+The app is built with PyInstaller, which packs Python and the app into one
+program, and the exe is not code-signed. Some antivirus programs flag files
+like that by mistake, because malware sometimes uses the same packer. If
+Windows Defender quarantines `KeepOrSell.exe` or the zip:
+
+1. Open **Windows Security > Virus & threat protection > Protection history**,
+   select the blocked item and choose **Actions > Allow on device**.
+2. To stop it from coming back, go to **Virus & threat protection > Manage
+   settings > Exclusions > Add or remove exclusions** and add the app's folder
+   as a **Folder** exclusion. Only exclude this folder; never turn your
+   antivirus off.
+
+Other antivirus programs have similar "restore" and "exclusion" settings.
+
+Every release is built by
+[GitHub Actions](https://github.com/ErlandssonA/Keep-or-Sell/actions) straight
+from the code in this repository, with nothing added by hand. To double-check
+a download, upload the zip to [VirusTotal](https://www.virustotal.com), or
+[run from source](#run-from-source) instead. If Defender flags a release,
+you can report it as a false positive to
+[Microsoft](https://www.microsoft.com/en-us/wdsi/filesubmission).
+
 To update, download the new release and replace the folder. Settings and
 caches live in `%LOCALAPPDATA%\KeepOrSell` and are kept. (Versions before
 0.2.1 were called Tarkov Inventory Helper; their settings move over on the
