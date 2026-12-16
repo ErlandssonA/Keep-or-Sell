@@ -7,8 +7,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from tarkov_inv_helper import vision
-from tarkov_inv_helper.vision import S
+from keep_or_sell import vision
+from keep_or_sell.vision import S
 
 ICONS = {"a": (1, 1), "b": (1, 1), "c": (2, 1), "d": (1, 2), "e": (2, 2)}
 # (item, col, row, rotated)

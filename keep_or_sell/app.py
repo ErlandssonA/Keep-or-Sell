@@ -154,7 +154,7 @@ class App:
         self.last = None  # (screenshot, detections, advice) for debug saves
         self.overlay_on = False
 
-        root.title("Tarkov Inventory Helper")
+        root.title("Keep or Sell")
         root.geometry("980x620")
         root.minsize(760, 420)
         self._build_ui()

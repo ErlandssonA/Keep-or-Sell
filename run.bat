@@ -1,5 +1,5 @@
 @echo off
-rem Starts Tarkov Inventory Helper. The first start sets up Python packages.
+rem Starts Keep or Sell. The first start sets up Python packages.
 cd /d "%~dp0"
 
 if not exist ".venv\Scripts\pythonw.exe" (
@@ -20,4 +20,4 @@ if not exist ".venv\Scripts\pythonw.exe" (
     )
 )
 
-start "" ".venv\Scripts\pythonw.exe" -m tarkov_inv_helper
+start "" ".venv\Scripts\pythonw.exe" -m keep_or_sell

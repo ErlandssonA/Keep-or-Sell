@@ -1,9 +1,9 @@
-# Tarkov Inventory Helper
+# Keep or Sell
 
 Press one key and see, for every item in your Escape from Tarkov stash, what to
 keep and where to sell the rest.
 
-[![Latest release](https://img.shields.io/github/v/release/ErlandssonA/Tarkov-Inv-Helper)](https://github.com/ErlandssonA/Tarkov-Inv-Helper/releases/latest)
+[![Latest release](https://img.shields.io/github/v/release/ErlandssonA/Keep-or-Sell)](https://github.com/ErlandssonA/Keep-or-Sell/releases/latest)
 
 - **Keep**: a quest or hideout upgrade still needs it (which one, how many,
   found in raid or not), it is good ammo for its caliber, or it is worth
@@ -21,10 +21,10 @@ It only looks at your screen. It never touches the game: see
 
 ## Download
 
-1. Download `TarkovInvHelper-windows.zip` from the
-   [latest release](https://github.com/ErlandssonA/Tarkov-Inv-Helper/releases/latest).
+1. Download `KeepOrSell-windows.zip` from the
+   [latest release](https://github.com/ErlandssonA/Keep-or-Sell/releases/latest).
 2. Extract it to a folder that stays put (for example
-   `C:\Games\TarkovInvHelper`) and run `TarkovInvHelper.exe`. The exe is not
+   `C:\Games\KeepOrSell`) and run `KeepOrSell.exe`. The exe is not
    code-signed, so Windows SmartScreen may warn about an unknown app: click
    **More info**, then **Run anyway**.
 3. The first start downloads prices and item icons from tarkov.dev (about
@@ -35,7 +35,9 @@ It only looks at your screen. It never touches the game: see
 Requirements: Windows 10 or 11, the game in English, on your main monitor.
 
 To update, download the new release and replace the folder. Settings and
-caches live in `%LOCALAPPDATA%\TarkovInvHelper` and are kept.
+caches live in `%LOCALAPPDATA%\KeepOrSell` and are kept. (Versions before
+0.2.1 were called Tarkov Inventory Helper; their settings move over on the
+first start.)
 
 ## Use
 
@@ -131,8 +133,8 @@ those for the level 50 quests. Hideout upgrades are always kept.
   the stash, the items on screen are still marked keep.
 
 If a scan looks wrong, press **Save debug image**: it saves the screenshot and
-what was detected to `%LOCALAPPDATA%\TarkovInvHelper\debug`. The log is
-`%LOCALAPPDATA%\TarkovInvHelper\log.txt`. Please attach both when you open an
+what was detected to `%LOCALAPPDATA%\KeepOrSell\debug`. The log is
+`%LOCALAPPDATA%\KeepOrSell\log.txt`. Please attach both when you open an
 issue.
 
 ## Is it safe?
@@ -190,7 +192,7 @@ This project is not affiliated with or endorsed by Battlestate Games.
 
 ## Privacy
 
-Everything stays on your PC, in `%LOCALAPPDATA%\TarkovInvHelper`: settings,
+Everything stays on your PC, in `%LOCALAPPDATA%\KeepOrSell`: settings,
 cached prices, item icons and the item crops the app learns from. Your
 TarkovTracker token is only sent to TarkovTracker to read your progress.
 Screenshots are kept only in memory, unless you press **Save debug image**.
@@ -227,7 +229,7 @@ Python 3.11 or newer.
 python -m venv .venv
 .venv/bin/pip install -r requirements.txt   # .venv\Scripts\pip on Windows
 .venv/bin/python -m unittest
-.venv/bin/python -m tarkov_inv_helper
+.venv/bin/python -m keep_or_sell
 ```
 
 On Windows you can also double-click `run.bat`, which sets up the venv on first
@@ -237,15 +239,15 @@ overlay and transparency are Windows only. Format and lint with
 
 | Path | What |
 | --- | --- |
-| `tarkov_inv_helper/vision.py` | Grid detection, name and price reading, icon matching |
-| `tarkov_inv_helper/advisor.py` | Keep, trader or flea decision per item |
-| `tarkov_inv_helper/data.py` | tarkov.dev and TarkovTracker downloads and caching |
-| `tarkov_inv_helper/app.py` | Window, overlay, hotkey and settings |
+| `keep_or_sell/vision.py` | Grid detection, name and price reading, icon matching |
+| `keep_or_sell/advisor.py` | Keep, trader or flea decision per item |
+| `keep_or_sell/data.py` | tarkov.dev and TarkovTracker downloads and caching |
+| `keep_or_sell/app.py` | Window, overlay, hotkey and settings |
 
 ### Releases
 
 Push a version tag. GitHub Actions runs the tests, builds the Windows app with
-PyInstaller and publishes `TarkovInvHelper-windows.zip` as a release:
+PyInstaller and publishes `KeepOrSell-windows.zip` as a release:
 
 ```
 git tag v0.2.0

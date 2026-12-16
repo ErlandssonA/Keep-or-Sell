@@ -11,16 +11,22 @@ import requests
 
 API = "https://json.tarkov.dev"
 TRACKER_API = "https://api.tarkovtracker.org"
-UA = {"User-Agent": "Tarkov-Inv-Helper/0.1"}
+UA = {"User-Agent": "Keep-or-Sell/0.2"}
 PRICE_TTL = 15 * 60
 
 
 def data_dir() -> Path:
     if sys.platform == "win32":
         base = Path(os.environ.get("LOCALAPPDATA", Path.home()))
-        d = base / "TarkovInvHelper"
+        d, old = base / "KeepOrSell", base / "TarkovInvHelper"
     else:
-        d = Path.home() / ".cache" / "tarkov-inv-helper"
+        base = Path.home() / ".cache"
+        d, old = base / "keep-or-sell", base / "tarkov-inv-helper"
+    if not d.exists() and old.exists():
+        try:  # keep settings, token and learned icons from before the rename
+            old.rename(d)
+        except OSError:
+            pass
     d.mkdir(parents=True, exist_ok=True)
     return d
 

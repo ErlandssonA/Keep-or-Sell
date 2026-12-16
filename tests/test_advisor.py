@@ -1,8 +1,8 @@
 import unittest
 from types import SimpleNamespace
 
-from tarkov_inv_helper import advisor
-from tarkov_inv_helper.advisor import Advisor, flea_fee
+from keep_or_sell import advisor
+from keep_or_sell.advisor import Advisor, flea_fee
 
 FLEA = {
     "enabled": True,
