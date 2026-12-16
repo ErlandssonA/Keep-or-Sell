@@ -78,9 +78,7 @@ BG_COLORS = {
     "orange": (60, 25, 0),
 }
 GRID_BGR = (84, 81, 73)
-_CELL = cv2.imread(
-    str(Path(__file__).parent / "assets" / "cell.png"), cv2.IMREAD_UNCHANGED
-)
+CELL_BGR = (22, 22, 21)  # an empty stash cell, measured in game screenshots
 
 
 def _over(top: np.ndarray, bottom: np.ndarray, alpha: np.ndarray) -> np.ndarray:
@@ -89,14 +87,12 @@ def _over(top: np.ndarray, bottom: np.ndarray, alpha: np.ndarray) -> np.ndarray:
 
 
 def compose_icon(icon: np.ndarray, bg: str) -> np.ndarray:
-    """Render a transparent icon like the game draws it in a grid (as RatEye).
+    """Render a transparent icon like the game draws it in a grid.
 
     An empty bg name means an empty cell, which has no tint.
     """
     h, w = icon.shape[:2]
-    ws, hs = round((w - 1) / S), round((h - 1) / S)
-    cell = np.tile(_CELL[:S, :S], (hs + 1, ws + 1, 1))[:h, :w]
-    out = _over(cell[..., :3].astype(np.float32), 0, cell[..., 3])
+    out = np.full((h, w, 3), CELL_BGR, np.float32)
     if bg:
         r, g, b = BG_COLORS.get(bg, BG_COLORS["default"])
         tint = np.full((h, w), 77, np.uint8)

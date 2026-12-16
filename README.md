@@ -1,199 +1,266 @@
 # Tarkov Inventory Helper
 
-Scans your whole Escape from Tarkov stash or inventory from a screenshot and
-tells you, per item:
+Press one key and see, for every item in your Escape from Tarkov stash, what to
+keep and where to sell the rest.
 
-- **Keep** - a quest or hideout upgrade still needs it (with what and how many)
-- **Sell to a trader** - which trader pays the most
-- **Sell on the flea** - when the flea pays clearly more after the listing fee
+[![Latest release](https://img.shields.io/github/v/release/ErlandssonA/Tarkov-Inv-Helper)](https://github.com/ErlandssonA/Tarkov-Inv-Helper/releases/latest)
 
-It works like [RatScanner](https://github.com/RatScanner/RatScanner)'s icon
-scan, but for every item on screen at once instead of the one under the cursor,
-and it also reads each item's short name. Only the stash (the right side of the
-Character or Trader screen) is scanned, not your gear or a trader's showcase.
-Results show as a click-through overlay on top of the game plus a sortable list
-with totals per trader.
+- **Keep**: a quest or hideout upgrade still needs it (which one, how many,
+  found in raid or not), it is good ammo for its caliber, or it is worth
+  holding until your level unlocks it on the flea.
+- **Sell to a trader**: which trader pays the most.
+- **Sell on the flea**: only when the flea clearly pays more after its fee.
 
-## Does not touch the game
+Every item on screen is marked at once, as a click-through overlay on top of
+the game, plus a sortable list with totals per trader. It knows which quests you
+finished through [TarkovTracker](https://tarkovtracker.org), and uses live
+prices from [tarkov.dev](https://tarkov.dev). PvP and PvE are both supported.
 
-The app never opens, reads, writes or injects into the game process, never
-reads game files or memory, and never sends keys or clicks to the game. It
-only:
+It only looks at your screen. It never touches the game: see
+[Is it safe?](#is-it-safe) before you use it.
 
-- takes a normal screenshot of your screen (like Print Screen),
-- registers a global hotkey (like Discord or OBS do),
-- draws its own separate, click-through window on top (like RatScanner's
-  tooltip or the Discord overlay).
+## Download
 
-That is the same approach as RatScanner. No third-party tool can be promised
-100% safe by anyone but Battlestate Games, but this one stays outside the game.
-
-## Setup (Windows 11)
-
-1. Download `TarkovInvHelper-windows.zip` from the latest
-   [release](https://github.com/ErlandssonA/Tarkov-Inv-Helper/releases/latest).
-2. Extract it somewhere permanent (e.g. `C:\Games\TarkovInvHelper`) and run
-   `TarkovInvHelper.exe`. Windows may warn about an unknown app because the exe
-   is not signed: click **More info**, then **Run anyway**.
+1. Download `TarkovInvHelper-windows.zip` from the
+   [latest release](https://github.com/ErlandssonA/Tarkov-Inv-Helper/releases/latest).
+2. Extract it to a folder that stays put (for example
+   `C:\Games\TarkovInvHelper`) and run `TarkovInvHelper.exe`. The exe is not
+   code-signed, so Windows SmartScreen may warn about an unknown app: click
+   **More info**, then **Run anyway**.
 3. The first start downloads prices and item icons from tarkov.dev (about
    60 MB, once).
-4. In Tarkov, set **Display mode: Borderless** (the overlay can not draw over
-   exclusive fullscreen).
+4. In Tarkov, set **Settings > Graphics > Screen mode** to **Borderless**. An
+   overlay can't draw over exclusive fullscreen.
 
-To update, download the new release and replace the folder. Settings and the
-icon cache live in `%LOCALAPPDATA%\TarkovInvHelper` and are kept.
+Requirements: Windows 10 or 11, the game in English, on your main monitor.
 
-Running from source instead: install Python 3.11 or newer from
-[python.org](https://www.python.org/downloads/) (tick **Add python.exe to
-PATH**) and double-click `run.bat`.
+To update, download the new release and replace the folder. Settings and
+caches live in `%LOCALAPPDATA%\TarkovInvHelper` and are kept.
 
 ## Use
 
-1. Open your stash on the **Character** screen or on a trader's **Sell**
-   screen. Scan the Character screen once first: there the game shows item
-   names, and the app saves how each found item looks in your game. Trader
-   screens show prices instead of names, and the app uses those saved icons
-   plus the price to recognize items there.
-2. Press **F8**. After 1-3 seconds every recognized item gets a colored frame:
-   - amber: keep, with the quest or hideout level that needs it, or the level
-     at which you can sell it on the flea
-   - green: sell to the trader shown
-   - blue: sell on the flea market
-   - gray: nobody buys it
-3. Press **F8** again to hide the overlay. Scroll the stash and repeat.
+1. Open your stash on the **Character** screen and press **F8**. After 1-3
+   seconds every recognized item gets a colored frame and a short label:
+   - **amber**: keep, with the quest, hideout level, ammo rank or flea level
+     that is the reason
+   - **green**: sell to the trader shown
+   - **blue**: sell on the flea market
+   - **gray**: nobody buys it
+2. Press **F8** again to hide the overlay. Scroll the stash and repeat.
+3. When you sell, scan the trader's **Sell** screen the same way. Trader screens
+   show prices instead of item names, so scan the Character screen once first:
+   the app remembers how your items look and recognizes them on trader screens
+   from then on.
 
-The app window lists the same items grouped, with value each, total, value per
-slot and what needs them. The line above the list shows how much you get per
-trader.
+The app window lists the same items grouped, with the value of each, the total,
+value per slot and what needs them. The line above the list shows how much you
+get per trader.
 
 ## Settings
 
-- **Mode**: PvP or PvE prices and quests. Pick the mode you play.
-- **TarkovTracker token** (recommended): with a token the app knows which
-  quests and hideout levels you already finished, your level and faction, so
-  "keep" only shows what you still need. Create a token on
-  [tarkovtracker.org](https://tarkovtracker.org) under Settings with permission
-  to read your progress. Use the token for the game mode you play. Without a
-  token, every quest and hideout level counts as still open.
-- **Hotkey**: e.g. `F8`, `Ctrl+F9`, `Alt+Shift+S`.
-- **Level**: your level when no token is set. Flea opens at 15.
-- **Keep ammo**: which rounds (and ammo packs of them) are always kept. Ammo is
-  judged within its own caliber, since a good pistol round has far less
-  penetration than a good rifle round. A round is kept when its penetration is
-  at least a share of the best round of its caliber: **Best** 80%, **Good**
-  65% (default), **Most** 50%. Anything with penetration 50 or more (beats
-  class 5 armor) is kept in every caliber; flares and grenades never count.
-  **Off** turns it off. With Good: 9x19 keeps PBP and AP 6.3, 5.45 keeps PPBS,
-  BS, BP and 7N40, 5.56 keeps SSA AP, M995, M855A1 and M856A1.
-- **Flea only if it pays ₽ more**: the flea must beat the best trader by this
-  much (and by at least 10%), since listing takes time.
-- **Keep for quests up to level**: quests that unlock above this level (by
-  their own level or any quest before them) are ignored, so items only they
-  need are sold like anything else. 79 (default) keeps items for every quest.
-  The endgame quests: **Collector** (Fence, Kappa, 44 rare found-in-raid
-  items) and Ragman's Textile, Old Patterns, Special Offer and Antique
-  Enthusiast unlock at 42; Skier's Fair Price at 45; Skier's Get a Foothold,
-  Profit Retention, Safety Guarantee, A Life Lesson, Never Too Late To Learn,
-  Profitable Venture and Fence's The Choice at 50. Set 41 to sell items for
-  all of these, 49 to keep Collector items but sell for the level 50 quests.
-  Hideout needs are always kept.
+| Setting | What it does |
+| --- | --- |
+| **Mode** | PvP or PvE prices and quests. Pick the mode you play. |
+| **TarkovTracker token** | Recommended. With a token the app knows your finished quests and hideout levels, your level and faction, so "keep" only shows what you still need. Without one, every quest and hideout level counts as open. |
+| **Hotkey** | `F8` by default. Combinations work too: `Ctrl+F9`, `Alt+Shift+S`. |
+| **Level** | Your level when no token is set. Flea unlocks at 15. |
+| **Keep ammo** | Which rounds (and ammo packs) are always kept: **Best**, **Good** (default), **Most** or **Off**. See [Ammo](#ammo). |
+| **Flea only if it pays ₽ more** | The flea must beat the best trader by this much, and by at least 10%, since listing takes time. Default 5000. |
+| **Keep for quests up to level** | Quests that unlock above this level are ignored, so items only they need get sell advice. 79 (default) keeps items for every quest. See [Endgame quests](#endgame-quests). |
 
-Prices refresh every 15 minutes, or with **Refresh prices**.
+To get a token, sign in on [tarkovtracker.org](https://tarkovtracker.org), open
+Settings and create a token that can read your progress. TarkovTracker keeps PvP
+and PvE apart, so use the token for the mode you play. Prices refresh every 15
+minutes, or with **Refresh prices**.
 
 ## How it decides
 
-- Quest needs come from hand-over and plant objectives on tarkov.dev. "Hand
-  over any of these 10 items" objectives never block a sale.
-- Good ammo (see **Keep ammo**) is kept even when no quest needs it. The
-  overlay shows its penetration and rank in its caliber, e.g. `Pen 30 #2/9`.
-  Penetration comes from tarkov.dev.
-- Each copy on screen fills one open need. If a quest needs 2 and you have 3,
-  the third one is marked to sell.
-- Found in raid: the app looks for the game's FIR checkmark. A copy that is
-  clearly not FIR is not kept for needs that require FIR. When it is not sure,
-  it keeps the item.
-- Flea value = lowest current listing minus the listing fee (tarkov.dev's
-  formula). Flea-banned items are never sent to the flea.
-- Flea level: the flea opens at level 15 and many items need a higher level
-  (20, 25, 30, 35 or 40, from tarkov.dev). If you reach an item's level within
-  3 levels and the flea then pays more than the best trader by **Flea only if
-  it pays ₽ more** for every level still to go (default: 5k for 1 level, 10k
-  for 2, 15k for 3), the item is kept with `KEEP Flea`, `Lvl 25` and the price.
-  Otherwise it goes to the trader now. Your level comes from TarkovTracker
-  (keep it up to date there), or from **Level** without a token.
+- **Quests and hideout**: hand-over and plant objectives from tarkov.dev, minus
+  what TarkovTracker says you already did. Each copy on screen fills one open
+  need: if a quest needs 2 and you have 3, the third is marked to sell.
+  "Hand over any one of these 10 items" objectives never block a sale.
+- **Found in raid**: the app looks for the game's FIR checkmark. A copy that is
+  clearly not FIR is not kept for a need that requires FIR. When unsure, it
+  keeps the item.
+- **Flea value**: lowest current listing minus the listing fee (tarkov.dev's
+  fee formula). Flea-banned items never go to the flea.
+- **Flea level**: the flea unlocks at level 15, and many items need a higher
+  level (20, 25, 30, 35 or 40). If you are at most 3 levels away and the flea
+  then pays more than the best trader by the **Flea only if it pays ₽ more**
+  amount for every level still to go (5k for 1 level, 10k for 2, 15k for 3 by
+  default), the item is kept and labeled `KEEP Flea`, `Lvl 25`. Otherwise it
+  goes to the trader now. Your level comes from TarkovTracker, so keep it
+  current there.
+
+### Ammo
+
+A 9x19 round never gets the penetration of a 7.62x51 round, so ammo is judged
+within its own caliber. A round is kept when its penetration is at least a
+share of the best round in that caliber: **Best** 80%, **Good** 65%, **Most**
+50%. Rounds with penetration 50 or more (they beat class 5 armor) are kept in
+every caliber; flares and grenades never count.
+
+With **Good**, 9x19 keeps PBP and AP 6.3; 5.45x39 keeps PPBS, BS, BP and 7N40;
+5.56x45 keeps SSA AP, M995, M855A1 and M856A1. The overlay shows the
+penetration and the rank in its caliber, for example `Pen 30 #2/9`.
+
+### Endgame quests
+
+Some late quests tie up a lot of valuable items. **Keep for quests up to level**
+lets you sell for them now. A quest's level counts the quests before it.
+
+| Unlocks at | Quests |
+| --- | --- |
+| 42 | **Collector** (Fence, needed for Kappa, 44 rare found-in-raid items); Ragman's Textile Part 1 and 2, Old Patterns, Special Offer, Antique Enthusiast |
+| 45 | Skier's Fair Price |
+| 50 | Skier's Get a Foothold, Profit Retention, Safety Guarantee, A Life Lesson, Never Too Late To Learn, Profitable Venture; Fence's The Choice |
+
+Set it to 41 to sell for all of these, or 49 to keep Collector items but not
+those for the level 50 quests. Hideout upgrades are always kept.
 
 ## Limits
 
-- Values are per item. Ammo and other stacks show the price of one round.
-- Assembled weapons usually are not recognized (their icon depends on the
-  attachments). Unknown items are left unmarked.
-- Items with the same short name and a similar icon (for example magazine
-  variants) can be mixed up.
+- Values are per item. Stacks of ammo show the price of one round.
+- Assembled weapons are usually not recognized, since their icon depends on
+  the attachments. Unknown items are left unmarked rather than guessed.
+- Items with the same short name and a similar icon (some magazine variants)
+  can be mixed up.
 - On a trader's Sell screen, items the app has not seen on the Character
-  screen yet are found only by price and a close icon match, so some are left
-  unmarked until you scan the Character screen once.
-- The game must be in English and on the main monitor.
-- Only items on screen count. If a quest needs 2 and you have 2 more further
-  down the stash, the scan still says keep for the ones it sees.
+  screen are matched by price and icon only, so some stay unmarked.
+- Only items on screen count. If a quest needs 2 and 2 more are further down
+  the stash, the items on screen are still marked keep.
 
 If a scan looks wrong, press **Save debug image**: it saves the screenshot and
-what was detected to `%LOCALAPPDATA%\TarkovInvHelper\debug`. Logs are in
-`%LOCALAPPDATA%\TarkovInvHelper\log.txt`.
+what was detected to `%LOCALAPPDATA%\TarkovInvHelper\debug`. The log is
+`%LOCALAPPDATA%\TarkovInvHelper\log.txt`. Please attach both when you open an
+issue.
+
+## Is it safe?
+
+**Short version:** the app works like
+[RatScanner](https://github.com/RatScanner/RatScanner), which has been used by
+over 1,000 players a day for more than 5 years with no proven ban. It never
+touches the game. But only Battlestate Games can promise you won't be banned,
+and their license agreement is written broadly enough to cover tools like this
+one. Use it at your own risk.
+
+### What the app does on your PC
+
+- Takes one ordinary screenshot of your desktop when you press the hotkey,
+  like Print Screen or the Snipping Tool. Nothing runs in the background
+  between scans.
+- Registers the hotkey with the standard Windows `RegisterHotKey` call, like
+  Discord, OBS or ShareX. It does not hook or log your keyboard.
+- Draws its own separate, transparent, click-through window on top of the game.
+- Downloads public data from `json.tarkov.dev` and, if you set a token, reads
+  your progress from `api.tarkovtracker.org`. Nothing else is sent anywhere.
+
+### What it never does
+
+- Open, read, write or inject into the game process or its memory.
+- Read or change game files, logs, settings or network traffic.
+- Send keys or mouse clicks to the game, or automate anything. It never moves
+  or sells items for you, and it never will: that would be a bot.
+- Show anything you could not see on your own screen. It looks up public data
+  about items you are already looking at.
+
+Anti-cheat software looks for programs that read or change the game's memory,
+inject code, or automate input. The app does none of those.
+
+### What the rules say
+
+The [Escape from Tarkov license agreement](https://www.escapefromtarkov.com/legal/license_agreement_en.html)
+(version of October 30, 2026), clause 4.3.4, forbids "data retrieval": "use of
+outside software that captures, collects, counts or otherwise 'retrieves'
+information reproduced or stored by the Game Launcher Application or the
+Game", while Battlestate Games "has the right, at its own exclusive and absolute
+discretion, to permit use of certain outside user interfaces". Clause 4.2.10
+forbids "automated scripts for collecting information". Read literally, that
+covers anything that reads the game's screen, including RatScanner and other
+price checkers. As far as we know, BSG has never enforced it against them,
+and such tools are widely used.
+
+When BSG has acted against a tool that only touched the screen, it blocked it
+first: in 2023 the game refused to start while the DWM_lut screen filter was
+installed, without bans, with a warning that similar tools would be banned in
+the future. If BSG ever says tools like this one are not allowed, stop using
+it.
+
+This project is not affiliated with or endorsed by Battlestate Games.
+
+## Privacy
+
+Everything stays on your PC, in `%LOCALAPPDATA%\TarkovInvHelper`: settings,
+cached prices, item icons and the item crops the app learns from. Your
+TarkovTracker token is only sent to TarkovTracker to read your progress.
+Screenshots are kept only in memory, unless you press **Save debug image**.
+There is no telemetry.
 
 ## How it works
 
-1. Screenshot of the main monitor, scaled to 1920x1080 inventory size.
-2. Find inventory grids: grid lines are 1-2 px ridges at a 63 px pitch.
-3. Keep only the stash: the rightmost grid that is 10 cells wide, plus
-   containers opened on top of it.
-4. Read the short name in each cell's top strip with an offline text reader
+1. Takes a screenshot and scales it to 1920x1080 inventory size.
+2. Finds inventory grids: grid lines are 1-2 px ridges at a 63 px pitch.
+3. Keeps only the stash: the rightmost grid that is 10 cells wide, plus
+   containers opened on top of it. Gear, pockets and trader stock are ignored.
+4. Reads the short name in each cell's top strip with an offline text reader
    ([RapidOCR](https://github.com/RapidAI/RapidOCR)). A name marks an item's
    top right cell.
-5. Items cover the grid lines inside them, so missing lines give each item's
-   size. For every free cell, items whose name was read there are compared by
-   icon (template matching against tarkov.dev icons drawn like the game draws
-   them) to pick the right variant. Without a name, only a strong icon match
-   that also beats an empty cell counts.
-6. Items found by name are cut out of the screenshot and saved to
-   `%LOCALAPPDATA%\TarkovInvHelper\learned`, so later scans compare against
-   your game's own icons.
-7. On a trader's Sell screen the top left of each item shows the trader's price
-   and the bottom right the stack size. Price divided by stack size is matched
-   against tarkov.dev's trader prices (within 3%) to shortlist items, and the
-   icon decides between them.
-8. Prices, quests and hideout data come from the same tarkov.dev JSON API
-   RatScanner uses; progress from the TarkovTracker API.
+5. Items hide the grid lines inside them, so the missing lines give each
+   item's size. Items whose name was read are compared by icon (template
+   matching against tarkov.dev icons drawn the way the game draws them) to
+   pick the right variant. Without a name, only a strong icon match that also
+   beats an empty cell counts.
+6. Items found by name are cut out of the screenshot and saved locally, so
+   later scans compare against your game's own icons.
+7. On a trader's Sell screen, each item shows the trader's price at its top
+   left and the stack size at its bottom right. Price divided by stack size is
+   matched against tarkov.dev's trader prices (within 3%) to shortlist items,
+   and the icon decides between them.
+8. Prices, quests and hideout data come from the tarkov.dev JSON API, progress
+   from the TarkovTracker API.
 
 ## Development
+
+Python 3.11 or newer.
 
 ```
 python -m venv .venv
 .venv/bin/pip install -r requirements.txt   # .venv\Scripts\pip on Windows
-.venv/bin/python -m unittest discover -s tests
+.venv/bin/python -m unittest
 .venv/bin/python -m tarkov_inv_helper
 ```
 
-On Linux the app runs for testing, but the global hotkey, click-through
-overlay and transparency are Windows only.
+On Windows you can also double-click `run.bat`, which sets up the venv on first
+start. On Linux the app runs for testing, but the global hotkey, click-through
+overlay and transparency are Windows only. Format and lint with
+[ruff](https://docs.astral.sh/ruff/) (`ruff format`, `ruff check`).
+
+| Path | What |
+| --- | --- |
+| `tarkov_inv_helper/vision.py` | Grid detection, name and price reading, icon matching |
+| `tarkov_inv_helper/advisor.py` | Keep, trader or flea decision per item |
+| `tarkov_inv_helper/data.py` | tarkov.dev and TarkovTracker downloads and caching |
+| `tarkov_inv_helper/app.py` | Window, overlay, hotkey and settings |
 
 ### Releases
 
-Push a version tag and GitHub Actions tests and builds the Windows app, then
-publishes `TarkovInvHelper-windows.zip` as a release:
+Push a version tag. GitHub Actions runs the tests, builds the Windows app with
+PyInstaller and publishes `TarkovInvHelper-windows.zip` as a release:
 
 ```
 git tag v0.2.0
 git push origin v0.2.0
 ```
 
-The build is in `.github/workflows/release.yml` (PyInstaller, one folder).
+The build is in `.github/workflows/release.yml`.
 
 ## Credits
 
-- Approach based on [RatScanner](https://github.com/RatScanner/RatScanner) and
-  its vision library [RatEye](https://github.com/RatScanner/RatEye) (Elastic
-  License 2.0). `tarkov_inv_helper/assets/cell.png` (grid cell texture) comes
-  from RatEye, and the item background colors from
-  [RatStash](https://github.com/RatScanner/RatStash).
+- Inspired by [RatScanner](https://github.com/RatScanner/RatScanner); the item
+  background colors follow [RatStash](https://github.com/RatScanner/RatStash).
 - Item data, prices and icons: [tarkov.dev](https://tarkov.dev).
-- Progress: [TarkovTracker](https://tarkovtracker.org).
+- Quest and hideout progress: [TarkovTracker](https://tarkovtracker.org).
+- Offline text reading: [RapidOCR](https://github.com/RapidAI/RapidOCR).
+
+Escape from Tarkov and its item images are trademarks and property of
+Battlestate Games Limited.
