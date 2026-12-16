@@ -9,6 +9,7 @@ import sys
 import threading
 import time
 import tkinter as tk
+from pathlib import Path
 from tkinter import ttk
 
 import cv2
@@ -155,6 +156,11 @@ class App:
         self.overlay_on = False
 
         root.title("Keep or Sell")
+        icons = Path(__file__).parent / "assets"
+        if WIN:  # the .ico has crisp small sizes for the title bar and taskbar
+            root.iconbitmap(default=str(icons / "icon.ico"))
+        else:
+            root.iconphoto(True, tk.PhotoImage(file=icons / "icon.png"))
         root.geometry("980x620")
         root.minsize(760, 420)
         self._build_ui()
@@ -675,6 +681,8 @@ def main():
         format="%(asctime)s %(levelname)s %(message)s",
     )
     if WIN:
+        # own taskbar entry and icon, also when started as pythonw from source
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("KeepOrSell")
         try:
             result = ctypes.windll.shcore.SetProcessDpiAwareness(2)  # real pixels
             if result != 0:

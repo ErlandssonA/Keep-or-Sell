@@ -29,6 +29,7 @@ jobs:
       - name: Build
         run: >
           python -m PyInstaller --noconfirm --windowed --name KeepOrSell
+          --icon keep_or_sell\assets\icon.ico
           --add-data "keep_or_sell\assets;keep_or_sell\assets"
           --collect-all rapidocr
           KeepOrSell.pyw

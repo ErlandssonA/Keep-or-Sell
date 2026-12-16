@@ -1,4 +1,4 @@
-# Keep or Sell
+# <img src="keep_or_sell/assets/icon.png" width="36" align="top" alt=""> Keep or Sell
 
 Press one key and see, for every item in your Escape from Tarkov stash, what to
 keep and where to sell the rest.
