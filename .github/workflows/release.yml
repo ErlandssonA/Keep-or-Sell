@@ -1,0 +1,53 @@
+name: Release
+
+# Push a tag like v0.2.0 to build the Windows app and publish it as a release.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install
+        run: python -m pip install -r requirements.txt pyinstaller
+
+      - name: Test
+        run: python -m unittest discover -s tests
+
+      - name: Build
+        run: >
+          python -m PyInstaller --noconfirm --windowed --name TarkovInvHelper
+          --add-data "tarkov_inv_helper\assets;tarkov_inv_helper\assets"
+          --collect-all rapidocr
+          TarkovInvHelper.pyw
+
+      - name: Zip
+        shell: pwsh
+        run: Compress-Archive -Path dist\TarkovInvHelper -DestinationPath TarkovInvHelper-windows.zip
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create ${{ github.ref_name }} TarkovInvHelper-windows.zip
+          --title "${{ github.ref_name }}" --generate-notes
+
+      - name: Keep build (manual runs)
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: TarkovInvHelper-windows
+          path: TarkovInvHelper-windows.zip
