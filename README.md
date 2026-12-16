@@ -19,6 +19,10 @@ prices from [tarkov.dev](https://tarkov.dev). PvP and PvE are both supported.
 It only looks at your screen. It never touches the game: see
 [Is it safe?](#is-it-safe) before you use it.
 
+<p align="center">
+  <img src="docs/overlay.png" width="460" alt="The overlay on a Tarkov stash: every item framed and labeled keep, trader or flea">
+</p>
+
 ## Download
 
 1. Download `KeepOrSell-windows.zip` from the
@@ -57,6 +61,10 @@ first start.)
 The app window lists the same items grouped, with the value of each, the total,
 value per slot and what needs them. The line above the list shows how much you
 get per trader.
+
+<p align="center">
+  <img src="docs/app.png" width="720" alt="The app window: settings, totals per trader and the item list">
+</p>
 
 ## Settings
 
