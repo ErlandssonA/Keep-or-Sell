@@ -11,9 +11,11 @@ MONEY = {
 }
 # "Hand over any N of these" objectives list many items; they never block a sale
 MAX_OPTIONS = 5
-# Ammo at or above this penetration is kept: it beats class 4 armor and up
-# (rule of thumb: about 10 penetration per armor class, as on eft-ammo.com)
-AMMO_KEEP_PEN = 40
+# Good ammo is judged within its own caliber: a round is kept when its
+# penetration is at least this share of the best round of that caliber.
+AMMO_KEEP = {"off": 0, "best": 0.8, "good": 0.65, "most": 0.5}
+AMMO_ALWAYS_PEN = 50  # beats class 5 armor and up: worth keeping in any caliber
+AMMO_MIN_PEN = 15  # flares, grenades and junk rounds never count
 
 
 @dataclass
@@ -39,6 +41,7 @@ class Advice:
     needs: list[Need] = field(default_factory=list)
     fir: bool | None = None
     pen: int = 0  # ammo penetration, 0 if not ammo
+    ammo_rank: str = ""  # e.g. "#2/9" within its caliber
 
 
 def flea_fee(price: int, base: int, ti: float, tr: float, intel3: bool = False) -> int:
@@ -118,6 +121,34 @@ def collect_needs(game, progress: dict | None) -> dict[str, list[Need]]:
     return dict(needs)
 
 
+def ammo_table(items: dict) -> dict[str, dict]:
+    """Per round id: penetration, rank and best penetration in its caliber."""
+    by_cal: dict[str, list] = defaultdict(list)
+    for i in items.values():
+        p = i.get("properties") or {}
+        types = i.get("types") or []
+        if "ammo" in types and "ammoBox" not in types and p.get("caliber"):
+            try:
+                pen = int(p.get("penetrationPower") or 0)
+            except (TypeError, ValueError):
+                continue
+            by_cal[p["caliber"]].append((i["id"], pen))
+    out = {}
+    for cal, rounds in by_cal.items():
+        pens = sorted({pen for _, pen in rounds}, reverse=True)
+        ranks = {pen: rank for rank, pen in enumerate(pens, start=1)}
+        name = cal.removeprefix("Caliber")
+        for iid, pen in rounds:
+            out[iid] = {
+                "pen": pen,
+                "best": pens[0],
+                "rank": ranks[pen],
+                "count": len(pens),
+                "caliber": name,
+            }
+    return out
+
+
 def _k(v: int) -> str:
     return f"{v / 1e6:.1f}M" if v >= 1e6 else f"{v / 1e3:.0f}k" if v >= 1e4 else str(v)
 
@@ -141,7 +172,11 @@ class Advisor:
         level = (progress or {}).get("playerLevel") or s.get("player_level", 15)
         self.level = int(level)
         self.flea_min_gain = int(s.get("flea_min_gain", 5000))
-        self.ammo_keep_pen = max(0, int(s.get("ammo_keep_pen", AMMO_KEEP_PEN)))
+        ammo_mode = s.get("ammo_keep")
+        if not isinstance(ammo_mode, str):
+            ammo_mode = "good"
+        self.ammo_keep = AMMO_KEEP.get(ammo_mode, AMMO_KEEP["good"])
+        self.ammo = ammo_table(game.items)
         flea = game.flea
         self.flea_ok = flea.get("enabled", True) and self.level >= flea.get(
             "minPlayerLevel", 15
@@ -173,15 +208,17 @@ class Advisor:
             flea_net = listing - fee
         return best_t, best_p, flea_net
 
-    def pen(self, item: dict) -> int:
-        """Penetration of a round, or of the rounds in an ammo pack."""
+    def round_of(self, item: dict) -> dict:
+        """The round an ammo item is, or that an ammo pack holds."""
         if "ammoBox" in (item.get("types") or []):
             inner = (item.get("containsItems") or [{}])[0].get("item") or {}
-            item = self.game.items.get(inner.get("id"), {})
-        try:
-            return int((item.get("properties") or {}).get("penetrationPower") or 0)
-        except (TypeError, ValueError):
-            return 0
+            return self.ammo.get(inner.get("id"), {})
+        return self.ammo.get(item.get("id"), {})
+
+    def good_ammo(self, r: dict) -> bool:
+        if not self.ammo_keep or r.get("pen", 0) < AMMO_MIN_PEN:
+            return False
+        return r["pen"] >= AMMO_ALWAYS_PEN or r["pen"] >= self.ammo_keep * r["best"]
 
     def advise(self, items: list[tuple[str, bool | None]]) -> list[Advice]:
         """Advice per scanned (item id, found in raid) in scan order.
@@ -213,8 +250,10 @@ class Advisor:
                 flea_net=fn,
                 needs=self.needs.get(iid, []),
                 fir=fir,
-                pen=self.pen(item) if "ammo" in (item.get("types") or []) else 0,
             )
+            rnd = self.round_of(item)
+            if rnd:
+                a.pen, a.ammo_rank = rnd["pen"], f"#{rnd['rank']}/{rnd['count']}"
             if iid in MONEY:
                 a.action = "MONEY"
             elif fir is not False and left_fir[iid] > 0:
@@ -223,9 +262,12 @@ class Advisor:
             elif left_any[iid] > 0:
                 left_any[iid] -= 1
                 a.action, a.where = "KEEP", need_summary(a.needs)
-            elif self.ammo_keep_pen and a.pen >= self.ammo_keep_pen:
-                cls = min(a.pen // 10, 6)
-                a.action, a.where = "KEEP", f"Good ammo: pen {a.pen}, beats class {cls}"
+            elif rnd and self.good_ammo(rnd):
+                a.action = "KEEP"
+                a.where = (
+                    f"Good ammo: pen {a.pen}, {a.ammo_rank} of {rnd['caliber']}"
+                    f" (best {rnd['best']})"
+                )
             elif fn > 0 and fn - tp >= max(self.flea_min_gain, tp * 0.1):
                 a.action, a.where, a.price = "FLEA", "Flea", fn
             elif tp > 0:
@@ -239,7 +281,7 @@ class Advisor:
 def label(a: Advice) -> tuple[str, str]:
     """Two short overlay lines for an advice."""
     if a.action == "KEEP" and not a.needs:
-        return "KEEP Ammo", f"Pen {a.pen}"
+        return "KEEP Ammo", f"Pen {a.pen} {a.ammo_rank}"
     if a.action == "KEEP":
         first = a.needs[0] if a.needs else None
         kind = "Hideout" if first and first.kind == "hideout" else "Quest"

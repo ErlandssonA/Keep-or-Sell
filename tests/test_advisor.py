@@ -192,29 +192,48 @@ class Ammo(unittest.TestCase):
     def setUp(self):
         g = game()
 
-        def ammo(iid, pen):
+        def ammo(iid, caliber, pen):
             it = item(iid, trader=300, types=["ammo", "noFlea"])
-            it["properties"] = {"penetrationPower": pen}
-            return it
+            it["properties"] = {"caliber": caliber, "penetrationPower": pen}
+            g.items[iid] = it
 
-        g.items["ssa"] = ammo("ssa", 57)
-        g.items["ps"] = ammo("ps", 28)
+        ammo("pbp", "Caliber9x19PARA", 39)
+        ammo("ap63", "Caliber9x19PARA", 30)
+        ammo("pst", "Caliber9x19PARA", 20)
+        ammo("m993", "Caliber762x51", 65)
+        ammo("m61", "Caliber762x51", 60)
+        ammo("bcp", "Caliber762x51", 37)
+        ammo("flare", "Caliber26x75", 0)
         pack = item("pack", trader=9000, types=["ammo", "ammoBox", "noFlea"])
-        pack["containsItems"] = [{"item": {"id": "ssa"}, "count": 50}]
+        pack["containsItems"] = [{"item": {"id": "ap63"}, "count": 50}]
         g.items["pack"] = pack
         self.g = g
 
-    def test_good_ammo_and_packs_of_it_are_kept(self):
-        out = Advisor(self.g).advise([("ssa", None), ("ps", None), ("pack", None)])
-        self.assertEqual([a.action for a in out], ["KEEP", "TRADER", "KEEP"])
-        self.assertEqual(advisor.label(out[0]), ("KEEP Ammo", "Pen 57"))
-        self.assertEqual(out[2].pen, 57)
+    def actions(self, mode, ids):
+        out = Advisor(self.g, None, {"ammo_keep": mode}).advise(
+            [(i, None) for i in ids]
+        )
+        return [a.action for a in out]
 
-    def test_cutoff_is_a_setting_and_zero_turns_it_off(self):
-        out = Advisor(self.g, None, {"ammo_keep_pen": 0}).advise([("ssa", None)])
-        self.assertEqual(out[0].action, "TRADER")
-        out = Advisor(self.g, None, {"ammo_keep_pen": 25}).advise([("ps", None)])
-        self.assertEqual(out[0].action, "KEEP")
+    def test_judged_within_its_caliber(self):
+        # 9x19 AP 6.3 (30) is kept, 7.62x51 BCP FMJ (37) is not: its caliber does better
+        ids = ["pbp", "ap63", "pst", "m993", "m61", "bcp", "flare", "pack"]
+        self.assertEqual(
+            self.actions("good", ids),
+            ["KEEP", "KEEP", "TRADER", "KEEP", "KEEP", "TRADER", "TRADER", "KEEP"],
+        )
+
+    def test_modes(self):
+        ids = ["pbp", "ap63", "m61", "bcp"]
+        self.assertEqual(
+            self.actions("best", ids), ["KEEP", "TRADER", "KEEP", "TRADER"]
+        )
+        self.assertEqual(self.actions("most", ids), ["KEEP", "KEEP", "KEEP", "KEEP"])
+        self.assertEqual(self.actions("off", ids), ["TRADER"] * 4)
+
+    def test_label_shows_rank_in_caliber(self):
+        a = Advisor(self.g).advise([("ap63", None)])[0]
+        self.assertEqual(advisor.label(a), ("KEEP Ammo", "Pen 30 #2/3"))
 
     def test_unknown_pack_round_and_missing_penetration_do_not_keep(self):
         self.g.items["unknown-pack"] = item(
@@ -224,14 +243,13 @@ class Ammo(unittest.TestCase):
             {"item": {"id": "missing-round"}, "count": 50}
         ]
         self.g.items["missing-pen"] = item("missing-pen", trader=300, types=["ammo"])
-        self.g.items["missing-pen"]["properties"] = {"penetrationPower": None}
-        out = Advisor(self.g).advise([("unknown-pack", None), ("missing-pen", None)])
-        self.assertEqual([a.action for a in out], ["TRADER", "TRADER"])
-        self.assertEqual([a.pen for a in out], [0, 0])
-
-    def test_negative_cutoff_is_treated_as_off(self):
-        out = Advisor(self.g, None, {"ammo_keep_pen": -1}).advise([("ssa", None)])
-        self.assertEqual(out[0].action, "TRADER")
+        self.g.items["missing-pen"]["properties"] = {
+            "caliber": "Caliber9x19PARA",
+            "penetrationPower": None,
+        }
+        self.assertEqual(
+            self.actions("good", ["unknown-pack", "missing-pen"]), ["TRADER", "TRADER"]
+        )
 
 
 if __name__ == "__main__":

@@ -24,7 +24,7 @@ DEFAULTS = {
     "hotkey": "F8",
     "player_level": 15,
     "flea_min_gain": 5000,
-    "ammo_keep_pen": advisor.AMMO_KEEP_PEN,
+    "ammo_keep": "good",
 }
 COLORS = {
     "KEEP": "#f2a516",
@@ -34,6 +34,8 @@ COLORS = {
     "MONEY": "#8a8a8e",
 }
 TRANSPARENT = "#010203"
+# Keep ammo setting: share of its caliber's best penetration, see advisor
+AMMO_LABELS = {"best": "Best", "good": "Good", "most": "Most", "off": "Off"}
 REFRESH_MS = 15 * 60 * 1000
 log = logging.getLogger("tih")
 
@@ -218,7 +220,7 @@ class App:
         self.v_hotkey = tk.StringVar(value=s["hotkey"])
         self.v_level = tk.IntVar(value=s["player_level"])
         self.v_gain = tk.IntVar(value=s["flea_min_gain"])
-        self.v_pen = tk.IntVar(value=s["ammo_keep_pen"])
+        self.v_ammo = tk.StringVar(value=AMMO_LABELS.get(s["ammo_keep"], "Good"))
 
         def field(row, col, text, widget):
             ttk.Label(top, text=text, style="Muted.TLabel").grid(
@@ -267,8 +269,14 @@ class App:
         field(
             1,
             4,
-            "Keep ammo from pen (0 = off)",
-            ttk.Spinbox(top, from_=0, to=80, textvariable=self.v_pen, width=4),
+            "Keep ammo",
+            ttk.Combobox(
+                top,
+                textvariable=self.v_ammo,
+                values=list(AMMO_LABELS.values()),
+                width=6,
+                state="readonly",
+            ),
         )
         ttk.Button(top, text="Save settings", command=self._save).grid(
             row=1, column=6, sticky="w"
@@ -355,7 +363,7 @@ class App:
             hotkey=self.v_hotkey.get().strip(),
             player_level=int(self.v_level.get()),
             flea_min_gain=int(self.v_gain.get()),
-            ammo_keep_pen=int(self.v_pen.get()),
+            ammo_keep={v: k for k, v in AMMO_LABELS.items()}[self.v_ammo.get()],
         )
         save_settings(self.settings)
         if old["hotkey"] != self.settings["hotkey"]:

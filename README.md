@@ -74,11 +74,14 @@ trader.
   token, every quest and hideout level counts as still open.
 - **Hotkey**: e.g. `F8`, `Ctrl+F9`, `Alt+Shift+S`.
 - **Level**: your level when no token is set. Flea opens at 15.
-- **Keep ammo from pen**: rounds (and ammo packs of rounds) with at least this
-  penetration are always kept. The default 40 keeps ammo that beats class 4
-  armor and up (about 10 penetration per armor class, the rule of thumb behind
-  [eft-ammo.com](https://www.eft-ammo.com)'s ratings), e.g. SSA AP, M995, BP.
-  0 turns it off.
+- **Keep ammo**: which rounds (and ammo packs of them) are always kept. Ammo is
+  judged within its own caliber, since a good pistol round has far less
+  penetration than a good rifle round. A round is kept when its penetration is
+  at least a share of the best round of its caliber: **Best** 80%, **Good**
+  65% (default), **Most** 50%. Anything with penetration 50 or more (beats
+  class 5 armor) is kept in every caliber; flares and grenades never count.
+  **Off** turns it off. With Good: 9x19 keeps PBP and AP 6.3, 5.45 keeps PPBS,
+  BS, BP and 7N40, 5.56 keeps SSA AP, M995, M855A1 and M856A1.
 - **Flea only if it pays ₽ more**: the flea must beat the best trader by this
   much (and by at least 10%), since listing takes time.
 
@@ -88,7 +91,8 @@ Prices refresh every 15 minutes, or with **Refresh prices**.
 
 - Quest needs come from hand-over and plant objectives on tarkov.dev. "Hand
   over any of these 10 items" objectives never block a sale.
-- Good ammo (see **Keep ammo from pen**) is kept even when no quest needs it.
+- Good ammo (see **Keep ammo**) is kept even when no quest needs it. The
+  overlay shows its penetration and rank in its caliber, e.g. `Pen 30 #2/9`.
   Penetration comes from tarkov.dev.
 - Each copy on screen fills one open need. If a quest needs 2 and you have 3,
   the third one is marked to sell.
