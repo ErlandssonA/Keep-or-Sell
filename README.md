@@ -58,7 +58,9 @@ Every release is built by
 [GitHub Actions](https://github.com/ErlandssonA/Keep-or-Sell/actions) straight
 from the code in this repository, with nothing added by hand. To double-check
 a download, upload the zip to [VirusTotal](https://www.virustotal.com), or
-[run from source](#run-from-source) instead. If Defender flags a release,
+[run from source](#run-from-source) instead. On VirusTotal a few engines may
+still flag it with generic labels like "Unsafe" or "BehavesLike...": those are
+guesses from patterns in the file, not a found virus. If Defender flags a release,
 you can report it as a false positive to
 [Microsoft](https://www.microsoft.com/en-us/wdsi/filesubmission).
 
