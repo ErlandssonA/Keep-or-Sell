@@ -23,11 +23,21 @@ jobs:
       - name: Install
         # Build PyInstaller's launcher from source: the prebuilt one is shared
         # with malware, so antivirus heuristics flag it.
-        env:
-          PYINSTALLER_COMPILE_BOOTLOADER: "1"
+        shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
           python -m pip install -r requirements.txt
-          python -m pip install --no-binary pyinstaller pyinstaller
+          python -m pip download pyinstaller --no-binary :all: --no-deps -d pyi
+          tar xzf (Get-ChildItem pyi\pyinstaller-*.tar.gz) -C pyi
+          $src = (Get-ChildItem pyi -Directory)[0].FullName
+          $exe = "$src\PyInstaller\bootloader\Windows-64bit-intel\runw.exe"
+          "prebuilt: " + (Get-FileHash $exe).Hash
+          Push-Location "$src\bootloader"
+          python ./waf all
+          Pop-Location
+          "compiled: " + (Get-FileHash $exe).Hash
+          python -m pip install $src
 
       - name: Test
         run: python -m unittest discover -s tests
