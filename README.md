@@ -221,40 +221,10 @@ There is no telemetry.
 8. Prices, quests and hideout data come from the tarkov.dev JSON API, progress
    from the TarkovTracker API.
 
-## Development
+## Run from source
 
-Python 3.11 or newer.
-
-```
-python -m venv .venv
-.venv/bin/pip install -r requirements.txt   # .venv\Scripts\pip on Windows
-.venv/bin/python -m unittest
-.venv/bin/python -m keep_or_sell
-```
-
-On Windows you can also double-click `run.bat`, which sets up the venv on first
-start. On Linux the app runs for testing, but the global hotkey, click-through
-overlay and transparency are Windows only. Format and lint with
-[ruff](https://docs.astral.sh/ruff/) (`ruff format`, `ruff check`).
-
-| Path | What |
-| --- | --- |
-| `keep_or_sell/vision.py` | Grid detection, name and price reading, icon matching |
-| `keep_or_sell/advisor.py` | Keep, trader or flea decision per item |
-| `keep_or_sell/data.py` | tarkov.dev and TarkovTracker downloads and caching |
-| `keep_or_sell/app.py` | Window, overlay, hotkey and settings |
-
-### Releases
-
-Push a version tag. GitHub Actions runs the tests, builds the Windows app with
-PyInstaller and publishes `KeepOrSell-windows.zip` as a release:
-
-```
-git tag v0.2.0
-git push origin v0.2.0
-```
-
-The build is in `.github/workflows/release.yml`.
+Install Python 3.11 or newer and double-click `run.bat`, or run
+`python -m keep_or_sell` after `pip install -r requirements.txt`.
 
 ## Credits
 
