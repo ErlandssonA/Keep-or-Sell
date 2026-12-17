@@ -12,6 +12,7 @@ import sys
 import threading
 import time
 import tkinter as tk
+import webbrowser
 from pathlib import Path
 from tkinter import ttk
 
@@ -23,13 +24,14 @@ from .ui import theme
 from .ui.overlay import Overlay
 from .ui.results import Results
 from .ui.settings_form import SettingsForm
-from .win32 import WIN, Hotkey, setup_process
+from .win32 import WIN, Hotkey, dark_title_bar, setup_process
 
 REFRESH_MS = 15 * 60 * 1000  # tarkov.dev updates flea prices about this often
 POLL_MS = 50
 SCAN_DELAY_MS = 3000  # time to switch to the game after clicking Scan
 OVERLAY_HIDE_MS = 120  # lets the old overlay vanish before the screenshot
 ASSETS = Path(__file__).parent / "assets"
+AUTHOR_URL = "https://github.com/ErlandssonA"
 
 log = logging.getLogger(__name__)
 
@@ -53,6 +55,7 @@ class App:
         root.geometry("980x620")
         root.minsize(760, 420)
         theme.apply(root)
+        dark_title_bar(root, theme.BG)
 
         self.form = SettingsForm(root, self.settings, self._save_settings)
         self.form.pack(fill="x")
@@ -61,6 +64,7 @@ class App:
         ttk.Label(
             root, textvariable=self.status, style="Muted.TLabel", padding=(12, 0)
         ).pack(fill="x")
+        self._build_credit()  # packed before the table, which takes the rest
         self.results = Results(root)
         self.overlay = Overlay(root)
 
@@ -89,6 +93,19 @@ class App:
         button("Save debug image", self._save_debug, padx=6)
         # packed on the right only once a newer release is found
         self.update_button = ttk.Button(bar, style="Accent.TButton")
+
+    def _build_credit(self):
+        link = ttk.Label(
+            self.root,
+            text="Made by Erlandsson",
+            style="Link.TLabel",
+            cursor="hand2",
+            padding=(12, 0, 12, 6),
+        )
+        link.pack(side="bottom", anchor="e")
+        link.bind("<Button-1>", lambda _: webbrowser.open(AUTHOR_URL))
+        link.bind("<Enter>", lambda _: link.configure(foreground=theme.TEXT))
+        link.bind("<Leave>", lambda _: link.configure(foreground=theme.MUTED))
 
     def _say(self, message: str):
         """Show a status message; safe from any thread."""

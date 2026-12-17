@@ -21,6 +21,9 @@ WS_EX_TRANSPARENT = 0x20  # clicks go to the window below
 WS_EX_TOOLWINDOW = 0x80  # no taskbar button
 WS_EX_LAYERED = 0x80000  # required for WS_EX_TRANSPARENT to take effect
 WS_EX_NOACTIVATE = 0x8000000  # never takes focus from the game
+DWMWA_USE_IMMERSIVE_DARK_MODE = 20
+DWMWA_USE_IMMERSIVE_DARK_MODE_OLD = 19  # Windows 10 before 20H1
+DWMWA_CAPTION_COLOR = 35  # Windows 11 only
 
 
 def parse_hotkey(text: str) -> tuple[int, int]:
@@ -83,15 +86,21 @@ class Hotkey(threading.Thread):
             ctypes.windll.user32.PostThreadMessageW(self.thread_id, WM_QUIT, 0, 0)
 
 
+def _frame(win: tk.Misc) -> int:
+    """The native window Tk wraps around a toplevel's client area."""
+    get_parent = ctypes.windll.user32.GetParent
+    get_parent.argtypes = [ctypes.c_void_p]
+    get_parent.restype = ctypes.c_void_p
+    win.update_idletasks()  # the native window must exist first
+    return get_parent(win.winfo_id())
+
+
 def click_through(win: tk.Toplevel):
     """Make a window ignore the mouse and focus, so the game keeps both."""
     if not WIN:
         return
     user32 = ctypes.windll.user32
-    get_parent = user32.GetParent
-    get_parent.argtypes = [ctypes.c_void_p]
-    get_parent.restype = ctypes.c_void_p
-    hwnd = get_parent(win.winfo_id())  # Tk's frame window around the widget
+    hwnd = _frame(win)
     # The pointer-sized variants only exist in 64-bit user32.
     if ctypes.sizeof(ctypes.c_void_p) == 8:
         get_style, set_style = user32.GetWindowLongPtrW, user32.SetWindowLongPtrW
@@ -106,6 +115,33 @@ def click_through(win: tk.Toplevel):
     style = get_style(hwnd, GWL_EXSTYLE)
     style |= WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE
     set_style(hwnd, GWL_EXSTYLE, style)
+
+
+def dark_title_bar(win: tk.Misc, color: str):
+    """Give a window a dark title bar, in color where Windows 11 allows it.
+
+    Versions without these attributes ignore them and keep the light bar.
+    """
+    if not WIN:
+        return
+    hwnd = _frame(win)
+    set_attribute = ctypes.windll.dwmapi.DwmSetWindowAttribute
+    set_attribute.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_uint,
+        ctypes.c_void_p,
+        ctypes.c_uint,
+    ]
+    set_attribute.restype = ctypes.c_long  # HRESULT; unknown attributes just fail
+
+    def set_int(attribute: int, value: int) -> bool:
+        v = ctypes.c_int(value)
+        return set_attribute(hwnd, attribute, ctypes.byref(v), ctypes.sizeof(v)) == 0
+
+    if not set_int(DWMWA_USE_IMMERSIVE_DARK_MODE, 1):
+        set_int(DWMWA_USE_IMMERSIVE_DARK_MODE_OLD, 1)
+    r, g, b = (int(color[i : i + 2], 16) for i in (1, 3, 5))
+    set_int(DWMWA_CAPTION_COLOR, b << 16 | g << 8 | r)  # COLORREF is 0x00BBGGRR
 
 
 def setup_process():

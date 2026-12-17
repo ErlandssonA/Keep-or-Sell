@@ -27,7 +27,6 @@ class Overlay:
         self.canvas = tk.Canvas(self.window, bg=TRANSPARENT, highlightthickness=0)
         self.canvas.pack(fill="both", expand=True)
         self.window.withdraw()
-        self.window.update_idletasks()  # the native window must exist first
         click_through(self.window)
         self.visible = False
 
