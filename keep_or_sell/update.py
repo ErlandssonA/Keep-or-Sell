@@ -17,7 +17,7 @@ from pathlib import Path
 import requests
 
 from . import __version__
-from .data import UA
+from .net import HEADERS, get_json
 
 LATEST = "https://api.github.com/repos/ErlandssonA/Keep-or-Sell/releases/latest"
 ASSET = "KeepOrSell-windows.zip"
@@ -33,9 +33,7 @@ def check() -> tuple[str, dict] | None:
     """(tag, zip asset) of the latest release if it is newer than this build."""
     if not getattr(sys, "frozen", False):  # from source: update with git pull
         return None
-    r = requests.get(LATEST, headers=UA, timeout=15)
-    r.raise_for_status()
-    rel = r.json()
+    rel = get_json(LATEST, timeout=15)
     asset = next((a for a in rel["assets"] if a["name"] == ASSET), None)
     if asset and _ver(rel["tag_name"]) > _ver(__version__):
         return rel["tag_name"], asset
@@ -50,7 +48,7 @@ def install(asset: dict, progress):
     new.mkdir()
     zpath, sha = new / ASSET, hashlib.sha256()
     with requests.get(
-        asset["browser_download_url"], headers=UA, stream=True, timeout=60
+        asset["browser_download_url"], headers=HEADERS, stream=True, timeout=60
     ) as r:
         r.raise_for_status()
         total, done = int(r.headers.get("content-length", 0)), 0

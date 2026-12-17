@@ -1,7 +1,10 @@
-"""Window, overlay and hotkey. Press the hotkey with your stash open."""
+"""The main window and the work behind it.
 
-import ctypes
-import json
+Tk may only be used from its own thread, while loading data, scanning and
+updating take seconds. Those run on worker threads and report back as
+events on a queue, which the Tk thread polls and applies.
+"""
+
 import logging
 import os
 import queue
@@ -12,388 +15,102 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import ttk
 
-import cv2
 import numpy as np
 from PIL import ImageGrab
 
-from . import advisor, data, update, vision
+from . import advisor, gamedata, storage, tracker, update, vision
+from .ui import theme
+from .ui.overlay import Overlay
+from .ui.results import Results
+from .ui.settings_form import SettingsForm
+from .win32 import WIN, Hotkey, setup_process
 
-WIN = sys.platform == "win32"
-DEFAULTS = {
-    "mode": "regular",
-    "tracker_token": "",
-    "hotkey": "F8",
-    "player_level": 15,
-    "flea_min_gain": 5000,
-    "ammo_keep": "good",
-    "quest_max_level": advisor.MAX_LEVEL,
-}
-COLORS = {
-    "KEEP": "#f2a516",
-    "FLEA": "#3b82f6",
-    "TRADER": "#22c55e",
-    "NONE": "#8a8a8e",
-    "MONEY": "#8a8a8e",
-}
-TRANSPARENT = "#010203"
-# Keep ammo setting: share of its caliber's best penetration, see advisor
-AMMO_LABELS = {"best": "Best", "good": "Good", "most": "Most", "off": "Off"}
-REFRESH_MS = 15 * 60 * 1000
-LEARNED = data.data_dir() / "learned"  # item icons cut from the user's game
-log = logging.getLogger("tih")
+REFRESH_MS = 15 * 60 * 1000  # tarkov.dev updates flea prices about this often
+POLL_MS = 50
+SCAN_DELAY_MS = 3000  # time to switch to the game after clicking Scan
+OVERLAY_HIDE_MS = 120  # lets the old overlay vanish before the screenshot
+ASSETS = Path(__file__).parent / "assets"
 
-
-def load_settings() -> dict:
-    f = data.data_dir() / "config.json"
-    s = dict(DEFAULTS)
-    if f.exists():
-        try:
-            s.update(json.loads(f.read_text("utf-8")))
-        except ValueError:
-            log.exception("bad config.json, using defaults")
-    return s
-
-
-def save_settings(s: dict):
-    (data.data_dir() / "config.json").write_text(json.dumps(s, indent=2), "utf-8")
-
-
-# --- Windows helpers --------------------------------------------------------
-
-
-def parse_hotkey(text: str) -> tuple[int, int]:
-    """'Ctrl+Shift+F8' -> (modifiers, virtual key code)."""
-    mods, vk = 0, 0
-    for part in text.replace(" ", "").upper().split("+"):
-        if part in ("CTRL", "CONTROL"):
-            mods |= 0x2
-        elif part == "ALT":
-            mods |= 0x1
-        elif part == "SHIFT":
-            mods |= 0x4
-        elif part.startswith("F") and part[1:].isdigit() and 1 <= int(part[1:]) <= 24:
-            vk = 0x6F + int(part[1:])
-        elif len(part) == 1 and part.isalnum():
-            vk = ord(part)
-        else:
-            raise ValueError(f"unknown key: {part}")
-    if not vk:
-        raise ValueError("no key given")
-    return mods, vk
-
-
-class Hotkey(threading.Thread):
-    """Global hotkey through RegisterHotKey; works while the game has focus."""
-
-    def __init__(self, text: str, on_press):
-        super().__init__(daemon=True)
-        self.mods, self.vk = parse_hotkey(text)
-        self.on_press = on_press
-        self.tid = 0
-        self.ok = threading.Event()
-        self.failed = False
-
-    def run(self):
-        from ctypes import wintypes
-
-        user32 = ctypes.windll.user32
-        self.tid = ctypes.windll.kernel32.GetCurrentThreadId()
-        if not user32.RegisterHotKey(None, 1, self.mods | 0x4000, self.vk):
-            self.failed = True
-            self.ok.set()
-            return
-        self.ok.set()
-        msg = wintypes.MSG()
-        while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
-            if msg.message == 0x0312:  # WM_HOTKEY
-                self.on_press()
-        user32.UnregisterHotKey(None, 1)
-
-    def stop(self):
-        if self.tid:
-            ctypes.windll.user32.PostThreadMessageW(self.tid, 0x0012, 0, 0)  # WM_QUIT
-
-
-def click_through(win: tk.Toplevel):
-    """Let mouse clicks pass through the overlay to the game."""
-    if not WIN:
-        return
-    user32 = ctypes.windll.user32
-    get_parent = user32.GetParent
-    get_parent.argtypes = [ctypes.c_void_p]
-    get_parent.restype = ctypes.c_void_p
-    hwnd = get_parent(win.winfo_id())
-    if ctypes.sizeof(ctypes.c_void_p) == 8:
-        get_style = user32.GetWindowLongPtrW
-        set_style = user32.SetWindowLongPtrW
-        long_ptr = ctypes.c_ssize_t
-    else:
-        get_style = user32.GetWindowLongW
-        set_style = user32.SetWindowLongW
-        long_ptr = ctypes.c_int
-    get_style.argtypes = [ctypes.c_void_p, ctypes.c_int]
-    get_style.restype = long_ptr
-    set_style.argtypes = [ctypes.c_void_p, ctypes.c_int, long_ptr]
-    set_style.restype = long_ptr
-    style = get_style(hwnd, -20)
-    # WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE
-    style |= 0x80000 | 0x20 | 0x80 | 0x8000000
-    set_style(hwnd, -20, style)
-
-
-# --- app --------------------------------------------------------------------
+log = logging.getLogger(__name__)
 
 
 class App:
     def __init__(self, root: tk.Tk):
         self.root = root
-        self.settings = load_settings()
+        self.settings = storage.load_settings()
         self.events: queue.Queue = queue.Queue()
-        self.game = self.index = self.adv = self.progress = None
-        self.busy = False
-        self.hotkey = None
-        self.last = None  # (screenshot, detections, advice) for debug saves
-        self.overlay_on = False
+        # set together once loading finished, replaced on every reload
+        self.game = self.index = self.progress = self.advisor = None
+        self.busy = False  # loading or scanning; one at a time
+        self.hotkey: Hotkey | None = None
+        self.last_scan = None  # (screenshot, detections, advice), for debug saves
 
         root.title("Keep or Sell")
-        icons = Path(__file__).parent / "assets"
         if WIN:  # the .ico has crisp small sizes for the title bar and taskbar
-            root.iconbitmap(default=str(icons / "icon.ico"))
+            root.iconbitmap(default=str(ASSETS / "icon.ico"))
         else:
-            root.iconphoto(True, tk.PhotoImage(file=icons / "icon.png"))
+            root.iconphoto(True, tk.PhotoImage(file=ASSETS / "icon.png"))
         root.geometry("980x620")
         root.minsize(760, 420)
-        self._build_ui()
-        self._build_overlay()
+        theme.apply(root)
+
+        self.form = SettingsForm(root, self.settings, self._save_settings)
+        self.form.pack(fill="x")
+        self._build_toolbar()
+        self.status = tk.StringVar(value="Starting...")
+        ttk.Label(
+            root, textvariable=self.status, style="Muted.TLabel", padding=(12, 0)
+        ).pack(fill="x")
+        self.results = Results(root)
+        self.overlay = Overlay(root)
+
         self._start_hotkey()
         self._load(force=False)
-        root.after(100, self._poll)
+        root.after(POLL_MS, self._poll)
         root.after(REFRESH_MS, self._auto_refresh)
         threading.Thread(target=self._check_update, daemon=True).start()
 
-    # UI ---------------------------------------------------------------------
-
-    def _style(self):
-        bg, card, line, fg, muted = (
-            "#0b0b0c",
-            "#161617",
-            "#262628",
-            "#ececec",
-            "#8a8a8e",
-        )
-        st = ttk.Style(self.root)
-        st.theme_use("clam")
-        self.root.configure(bg=bg)
-        st.configure(
-            ".",
-            background=bg,
-            foreground=fg,
-            fieldbackground=card,
-            bordercolor=line,
-            lightcolor=line,
-            darkcolor=line,
-            troughcolor=bg,
-            insertcolor=fg,
-            font=("Segoe UI", 10),
-        )
-        st.configure("Muted.TLabel", foreground=muted)
-        st.configure("Total.TLabel", font=("Segoe UI", 11, "bold"))
-        st.configure("TButton", background=card, padding=(10, 4))
-        st.map("TButton", background=[("active", line)])
-        st.configure("Accent.TButton", background="#3b5bd6")
-        st.map("Accent.TButton", background=[("active", "#4a6ae0")])
-        st.map(
-            "TCombobox",
-            fieldbackground=[("readonly", card)],
-            foreground=[("readonly", fg)],
-        )
-        st.configure(
-            "Treeview",
-            background=card,
-            fieldbackground=card,
-            rowheight=24,
-            borderwidth=0,
-        )
-        st.configure("Treeview.Heading", background=bg, foreground=muted, relief="flat")
-        st.map(
-            "Treeview", background=[("selected", line)], foreground=[("selected", fg)]
-        )
-
-    def _build_ui(self):
-        self._style()
-        s = self.settings
-        top = ttk.Frame(self.root, padding=(12, 10, 12, 4))
-        top.pack(fill="x")
-        self.v_mode = tk.StringVar(value="PvE" if s["mode"] == "pve" else "PvP")
-        self.v_token = tk.StringVar(value=s["tracker_token"])
-        self.v_hotkey = tk.StringVar(value=s["hotkey"])
-        self.v_level = tk.IntVar(value=s["player_level"])
-        self.v_gain = tk.IntVar(value=s["flea_min_gain"])
-        self.v_ammo = tk.StringVar(value=AMMO_LABELS.get(s["ammo_keep"], "Good"))
-        self.v_quests = tk.IntVar(value=s["quest_max_level"])
-
-        def field(row, col, text, widget):
-            ttk.Label(top, text=text, style="Muted.TLabel").grid(
-                row=row, column=col, sticky="w", padx=(0, 4), pady=3
-            )
-            widget.grid(row=row, column=col + 1, sticky="w", padx=(0, 16), pady=3)
-
-        field(
-            0,
-            0,
-            "Mode",
-            ttk.Combobox(
-                top,
-                textvariable=self.v_mode,
-                values=["PvP", "PvE"],
-                width=5,
-                state="readonly",
-            ),
-        )
-        field(
-            0,
-            2,
-            "TarkovTracker token",
-            ttk.Entry(top, textvariable=self.v_token, show="*", width=26),
-        )
-        field(0, 4, "Hotkey", ttk.Entry(top, textvariable=self.v_hotkey, width=10))
-        field(
-            0,
-            6,
-            "Keep for quests up to level",
-            ttk.Spinbox(top, from_=1, to=79, textvariable=self.v_quests, width=4),
-        )
-        field(
-            1,
-            0,
-            "Level",
-            ttk.Spinbox(top, from_=1, to=79, textvariable=self.v_level, width=4),
-        )
-        field(
-            1,
-            2,
-            "Flea only if it pays ₽ more",
-            ttk.Spinbox(
-                top,
-                from_=0,
-                to=1_000_000,
-                increment=1000,
-                textvariable=self.v_gain,
-                width=9,
-            ),
-        )
-        field(
-            1,
-            4,
-            "Keep ammo",
-            ttk.Combobox(
-                top,
-                textvariable=self.v_ammo,
-                values=list(AMMO_LABELS.values()),
-                width=6,
-                state="readonly",
-            ),
-        )
-        ttk.Button(top, text="Save settings", command=self._save).grid(
-            row=1, column=6, sticky="w"
-        )
-
+    def _build_toolbar(self):
         bar = ttk.Frame(self.root, padding=(12, 6))
         bar.pack(fill="x")
-        ttk.Button(
-            bar,
-            text="Scan in 3 s",
-            style="Accent.TButton",
-            command=lambda: self.root.after(3000, self.scan),
-        ).pack(side="left")
-        ttk.Button(bar, text="Hide overlay", command=self.hide_overlay).pack(
-            side="left", padx=6
-        )
-        ttk.Button(
-            bar, text="Refresh prices", command=lambda: self._load(force=True)
-        ).pack(side="left")
-        ttk.Button(bar, text="Save debug image", command=self._save_debug).pack(
-            side="left", padx=6
-        )
-        self.update_btn = ttk.Button(bar, style="Accent.TButton")  # shown if newer
-        self.status = tk.StringVar(value="Starting...")
-        ttk.Label(
-            self.root, textvariable=self.status, style="Muted.TLabel", padding=(12, 0)
-        ).pack(fill="x")
 
-        self.totals = tk.StringVar()
-        ttk.Label(
-            self.root, textvariable=self.totals, style="Total.TLabel", padding=(12, 8)
-        ).pack(fill="x")
-
-        cols = ("qty", "action", "where", "each", "total", "slot", "needs")
-        frame = ttk.Frame(self.root, padding=(12, 0, 12, 12))
-        frame.pack(fill="both", expand=True)
-        self.table = ttk.Treeview(frame, columns=cols, show="tree headings")
-        self.table.heading("#0", text="Item", anchor="w")
-        self.table.column("#0", width=250)
-        for c, t, w in [
-            ("qty", "Qty", 40),
-            ("action", "Do", 60),
-            ("where", "Sell to", 90),
-            ("each", "₽ each", 75),
-            ("total", "₽ total", 80),
-            ("slot", "₽ / slot", 75),
-            ("needs", "Needed for", 360),
-        ]:
-            right = c in ("qty", "each", "total", "slot")
-            self.table.heading(c, text=t, anchor="e" if right else "w")
-            self.table.column(
-                c, width=w, anchor="e" if right else "w", stretch=c == "needs"
+        def button(text, command, style="TButton", padx=0):
+            ttk.Button(bar, text=text, command=command, style=style).pack(
+                side="left", padx=padx
             )
-        sb = ttk.Scrollbar(frame, orient="vertical", command=self.table.yview)
-        self.table.configure(yscrollcommand=sb.set)
-        self.table.pack(side="left", fill="both", expand=True)
-        sb.pack(side="right", fill="y")
-        for a, c in COLORS.items():
-            self.table.tag_configure(a, foreground=c)
 
-    def _build_overlay(self):
-        ov = tk.Toplevel(self.root)
-        ov.overrideredirect(True)
-        ov.attributes("-topmost", True)
-        ov.configure(bg=TRANSPARENT)
-        if WIN:
-            ov.attributes("-transparentcolor", TRANSPARENT)
-        self.canvas = tk.Canvas(ov, bg=TRANSPARENT, highlightthickness=0)
-        self.canvas.pack(fill="both", expand=True)
-        ov.withdraw()
-        self.overlay = ov
-        ov.update_idletasks()
-        click_through(ov)
+        button(
+            "Scan in 3 s",
+            lambda: self.root.after(SCAN_DELAY_MS, self.scan),
+            style="Accent.TButton",
+        )
+        button("Hide overlay", lambda: self.overlay.hide(), padx=6)
+        button("Refresh prices", lambda: self._load(force=True))
+        button("Save debug image", self._save_debug, padx=6)
+        # packed on the right only once a newer release is found
+        self.update_button = ttk.Button(bar, style="Accent.TButton")
 
-    def _save(self):
+    def _say(self, message: str):
+        """Show a status message; safe from any thread."""
+        self.events.put(("status", message))
+
+    # settings -----------------------------------------------------------
+
+    def _save_settings(self):
         try:
-            parse_hotkey(self.v_hotkey.get())
+            changes = self.form.values()
         except ValueError as e:
-            self.status.set(f"Hotkey: {e}")
+            self.status.set(str(e))
             return
         old = dict(self.settings)
-        self.settings.update(
-            mode="pve" if self.v_mode.get() == "PvE" else "regular",
-            tracker_token=self.v_token.get().strip(),
-            hotkey=self.v_hotkey.get().strip(),
-            player_level=int(self.v_level.get()),
-            flea_min_gain=int(self.v_gain.get()),
-            ammo_keep={v: k for k, v in AMMO_LABELS.items()}[self.v_ammo.get()],
-            quest_max_level=int(self.v_quests.get()),
-        )
-        save_settings(self.settings)
+        self.settings.update(changes)
+        storage.save_settings(self.settings)
         if old["hotkey"] != self.settings["hotkey"]:
             self._start_hotkey()
-        reload_data = (
-            old["mode"] != self.settings["mode"]
-            or old["tracker_token"] != self.settings["tracker_token"]
-        )
-        if reload_data:
-            self._load(force=False)
+        if any(old[k] != self.settings[k] for k in ("mode", "tracker_token")):
+            self._load(force=False)  # other prices or other progress
         elif self.game:
-            self.adv = advisor.Advisor(self.game, self.progress, self.settings)
+            self.advisor = advisor.Advisor(self.game, self.progress, self.settings)
             self.status.set("Settings saved.")
 
     def _start_hotkey(self):
@@ -402,185 +119,134 @@ class App:
             self.hotkey = None
         if not WIN:
             return
+        key = self.settings["hotkey"]
         try:
-            hk = Hotkey(self.settings["hotkey"], lambda: self.events.put(("hotkey",)))
+            hotkey = Hotkey(key, lambda: self.events.put(("hotkey",)))
         except ValueError as e:
             self.status.set(f"Hotkey: {e}")
             return
-        hk.start()
-        hk.ok.wait(2)
-        if hk.failed:
-            self.status.set(
-                f"Hotkey {self.settings['hotkey']} is used by another app. Pick another."
-            )
+        hotkey.start()
+        hotkey.ready.wait(2)
+        if hotkey.failed:
+            self.status.set(f"Hotkey {key} is used by another app. Pick another.")
         else:
-            self.hotkey = hk
+            self.hotkey = hotkey
 
-    # loading ----------------------------------------------------------------
+    # loading ------------------------------------------------------------
 
     def _load(self, force: bool):
+        """Load game data, prices and progress in the background.
+
+        force skips the price cache. The first load also prepares the item
+        icons, which takes a while; later loads only refresh prices.
+        """
         if self.busy:
             return
         self.busy = True
         threading.Thread(target=self._load_worker, args=(force,), daemon=True).start()
 
     def _load_worker(self, force: bool):
-        say = lambda m: self.events.put(("status", m))
+        s = self.settings
         try:
-            s = self.settings
-            say("Loading prices, quests and hideout from tarkov.dev...")
-            game = data.GameData(s["mode"], force=force)
+            self._say("Loading prices, quests and hideout from tarkov.dev...")
+            game = gamedata.GameData(s["mode"], force=force)
             if self.index is None:
-                say("Downloading item icons (first start only)...")
-                icons = data.download_icons(
-                    game.items, lambda n, t: say(f"Downloading item icons {n}/{t}...")
-                )
-                say("Preparing icons...")
-                index = vision.IconIndex(icons, game.items)
-                for f in LEARNED.glob("*.png"):
-                    try:
-                        icon = cv2.imdecode(np.fromfile(f, np.uint8), cv2.IMREAD_COLOR)
-                    except OSError:
-                        log.exception("Could not read learned icon %s", f)
-                        continue
-                    if icon is not None and f.stem in game.items:
-                        index.learn(f.stem, icon)
-                say("Loading the item name reader...")
-                vision.load_reader()
+                index = self._build_index(game)
             else:
                 index = self.index
                 index.set_prices(game.items)
-            progress = None
-            if s["tracker_token"]:
-                say("Loading your TarkovTracker progress...")
-                try:
-                    progress = data.fetch_tracker_progress(s["tracker_token"])
-                except Exception as e:
-                    log.exception("tracker")
-                    say(f"TarkovTracker failed ({e}); using all quests.")
-                    time.sleep(2)
+            progress = self._load_progress(s["tracker_token"])
             adv = advisor.Advisor(game, progress, s)
             self.events.put(("loaded", game, index, progress, adv))
         except Exception as e:
-            log.exception("load")
+            log.exception("Loading failed")
             self.events.put(("error", f"Loading failed: {e}"))
 
-    def _check_update(self):
+    def _build_index(self, game) -> vision.IconIndex:
+        self._say("Downloading item icons (first start only)...")
+        icons = gamedata.download_icons(
+            game.items,
+            lambda n, total: self._say(f"Downloading item icons {n}/{total}..."),
+        )
+        self._say("Preparing icons...")
+        index = vision.IconIndex(icons, game.items)
+        for item_id, icon in storage.load_learned_icons(game.items):
+            index.learn(item_id, icon)
+        self._say("Loading the item name reader...")
+        vision.load_reader()
+        return index
+
+    def _load_progress(self, token: str) -> dict | None:
+        """TarkovTracker progress, or None to count every quest as open."""
+        if not token:
+            return None
+        self._say("Loading your TarkovTracker progress...")
         try:
-            found = update.check()
-        except Exception:
-            log.exception("update check")
-            return
-        if found:
-            self.events.put(("update", *found))
-
-    def _install_update(self, asset: dict):
-        self.update_btn.state(["disabled"])
-        say = lambda m: self.events.put(("status", m))
-
-        def work():
-            try:
-                update.install(
-                    asset,
-                    lambda n, t: say(f"Downloading update {n >> 20}/{t >> 20} MB..."),
-                )
-                self.events.put(("quit",))
-            except Exception as e:
-                log.exception("update")
-                self.events.put(("update_failed", f"Update failed: {e}"))
-
-        threading.Thread(target=work, daemon=True).start()
+            return tracker.fetch_progress(token)
+        except Exception as e:
+            log.exception("TarkovTracker failed")
+            self._say(f"TarkovTracker failed ({e}); using all quests.")
+            time.sleep(2)  # long enough to read before the next status
+            return None
 
     def _auto_refresh(self):
         self._load(force=False)
         self.root.after(REFRESH_MS, self._auto_refresh)
 
-    # scanning ---------------------------------------------------------------
+    # scanning -----------------------------------------------------------
 
     def on_hotkey(self):
-        if self.overlay_on:
-            self.hide_overlay()
+        """The hotkey toggles: scan, or hide the overlay if it is showing."""
+        if self.overlay.visible:
+            self.overlay.hide()
         else:
             self.scan()
 
     def scan(self):
-        if not self.adv or self.busy:
+        if not self.advisor or self.busy:
             self.status.set("Still loading, try again in a moment.")
             return
         self.busy = True
-        self.hide_overlay()
+        self.overlay.hide()
         self.status.set("Scanning...")
-        # let the overlay disappear before the screenshot
-        self.root.after(120, self._grab)
+        self.root.after(OVERLAY_HIDE_MS, self._grab)
 
     def _grab(self):
         try:
             shot = np.array(ImageGrab.grab())[:, :, ::-1].copy()  # RGB -> BGR
-            threading.Thread(
-                target=self._scan_worker, args=(shot,), daemon=True
-            ).start()
         except Exception as e:
-            log.exception("screenshot")
+            log.exception("Screenshot failed")
             self.events.put(("error", f"Screenshot failed: {e}"))
+            return
+        threading.Thread(target=self._scan_worker, args=(shot,), daemon=True).start()
 
-    def _scan_worker(self, shot):
+    def _scan_worker(self, shot: np.ndarray):
         try:
-            t = time.time()
+            started = time.time()
             dets = vision.scan(shot, self.index)
-            advice = self.adv.advise([(d.item_id, d.fir) for d in dets])
+            advice = self.advisor.advise([(d.item_id, d.fir) for d in dets])
             self._learn(shot, dets)
-            self.events.put(("scanned", shot, dets, advice, time.time() - t))
+            self.events.put(("scanned", shot, dets, advice, time.time() - started))
         except Exception as e:
-            log.exception("scan")
+            log.exception("Scan failed")
             self.events.put(("error", f"Scan failed: {e}"))
 
     def _learn(self, shot, dets):
-        """Remember how named items look in this game, for Sell screens."""
-        try:
-            LEARNED.mkdir(parents=True, exist_ok=True)
-        except OSError:
-            log.exception("Could not create learned icon directory %s", LEARNED)
-            return
+        """Remember how items identified by name look in the player's game.
+
+        A trader's Sell screen shows no names, so there the app relies on
+        these captures to tell items apart.
+        """
         for item_id, icon in vision.learn_from(shot, dets):
             self.index.learn(item_id, icon)
-            ok, png = cv2.imencode(".png", icon)
-            if ok:  # tofile copes with non-ASCII user folders on Windows
-                try:
-                    png.tofile(LEARNED / f"{item_id}.png")
-                except OSError:
-                    log.exception("Could not save learned icon for %s", item_id)
+            storage.save_learned_icon(item_id, icon)
 
-    def _show(self, shot, dets, advice, secs):
-        self.last = (shot, dets, advice)
+    def _show_scan(self, shot, dets, advice, seconds):
+        self.last_scan = (shot, dets, advice)
         h, w = shot.shape[:2]
-        sc = vision.scale_for(w, h)
-        c = self.canvas
-        c.delete("all")
-        self.overlay.geometry(f"{w}x{h}+0+0")
-        font = ("Segoe UI", max(7, round(7 * sc)), "bold")
-        for d, a in zip(dets, advice):
-            if a.action == "MONEY":
-                continue
-            col = COLORS[a.action]
-            c.create_rectangle(
-                d.x + 1, d.y + 1, d.x + d.w - 1, d.y + d.h - 1, outline=col, width=2
-            )
-            l1, l2 = advisor.label(a)
-            text = l1 if not l2 else f"{l1}\n{l2[:14]}"
-            t = c.create_text(
-                d.x + 4, d.y + d.h - 3, text=text, anchor="sw", fill=col, font=font
-            )
-            bx = c.bbox(t)
-            bg = c.create_rectangle(
-                bx[0] - 2, bx[1] - 1, bx[2] + 2, bx[3] + 1, fill="#0b0b0c", outline=""
-            )
-            c.tag_lower(bg, t)
-        self.overlay.deiconify()
-        self.overlay.lift()
-        self.overlay_on = True
-        self._fill_table(advice)
-        known = sum(a.action != "NONE" for a in advice)
-        key = self.settings["hotkey"]
+        self.overlay.show(w, h, dets, advice)
+        self.results.show(advice)
+        priced = sum(a.action != advisor.Action.NONE for a in advice)
         hint = ""
         if not self.index.learned and not any(d.by_name for d in dets):
             hint = (
@@ -588,151 +254,103 @@ class App:
                 " app learns how your items look on trader screens."
             )
         self.status.set(
-            f"Found {len(dets)} items ({known} priced) in {secs:.1f}s. {key} hides the overlay.{hint}"
+            f"Found {len(dets)} items ({priced} priced) in {seconds:.1f}s."
+            f" {self.settings['hotkey']} hides the overlay.{hint}"
         )
-
-    def _fill_table(self, advice):
-        t = self.table
-        t.delete(*t.get_children())
-        rows: dict[tuple, list] = {}
-        for a in advice:
-            rows.setdefault((a.item_id, a.action, a.fir), []).append(a)
-        order = {"KEEP": 0, "FLEA": 1, "TRADER": 2, "NONE": 3, "MONEY": 4}
-
-        def rub(v):
-            return f"{v:,}".replace(",", " ")
-
-        for group in sorted(
-            rows.values(), key=lambda g: (order[g[0].action], -g[0].price * len(g))
-        ):
-            a = group[0]
-            fir = {True: "  (FIR)", False: "  (not FIR)"}.get(a.fir, "")
-            t.insert(
-                "",
-                "end",
-                text=a.name + fir,
-                values=(
-                    len(group),
-                    a.action.title(),
-                    a.where if a.action in ("FLEA", "TRADER") else "",
-                    rub(a.price),
-                    rub(a.price * len(group)),
-                    rub(a.per_slot),
-                    advisor.need_summary(a.needs)
-                    or (a.where if a.action == "KEEP" else ""),
-                ),
-                tags=(a.action,),
-            )
-        sums: dict[str, list] = {}
-        for a in advice:
-            if a.action in ("FLEA", "TRADER"):
-                k = sums.setdefault(a.where, [0, 0])
-                k[0] += 1
-                k[1] += a.price
-        parts = [
-            f"{w} {rub(v)}"
-            for w, (_, v) in sorted(sums.items(), key=lambda kv: -kv[1][1])
-        ]
-        n_sell = sum(n for n, _ in sums.values())
-        keep = sum(a.action == "KEEP" for a in advice)
-        self.totals.set(
-            f"Sell {n_sell} for {rub(sum(v for _, v in sums.values()))} ₽"
-            + (f"   ({', '.join(parts)})" if parts else "")
-            + f"      Keep {keep}"
-        )
-
-    def hide_overlay(self):
-        self.overlay.withdraw()
-        self.overlay_on = False
 
     def _save_debug(self):
-        if not self.last:
+        if not self.last_scan:
             self.status.set("Scan first.")
             return
-        shot, dets, advice = self.last
-        d = data.data_dir() / "debug"
-        d.mkdir(exist_ok=True)
-        stamp = time.strftime("%Y%m%d-%H%M%S")
-        cv2.imwrite(str(d / f"{stamp}-screen.png"), shot)
-        out = shot.copy()
-        for det, a in zip(dets, advice):
-            cv2.rectangle(
-                out, (det.x, det.y), (det.x + det.w, det.y + det.h), (0, 255, 0), 2
-            )
-            cv2.putText(
-                out,
-                f"{a.short} {det.score:.2f}",
-                (det.x + 3, det.y + det.h - 6),
-                0,
-                0.4,
-                (0, 255, 255),
-                1,
-            )
-        cv2.imwrite(str(d / f"{stamp}-result.png"), out)
-        self.status.set(f"Saved to {d}")
+        folder = storage.save_debug_images(*self.last_scan)
+        self.status.set(f"Saved to {folder}")
         if WIN:
-            os.startfile(d)
+            os.startfile(folder)
 
-    # events -----------------------------------------------------------------
+    # updates ------------------------------------------------------------
+
+    def _check_update(self):
+        try:
+            found = update.check()
+        except Exception:
+            log.exception("Update check failed")
+            return
+        if found:
+            self.events.put(("update_found", *found))
+
+    def _install_update(self, asset: dict):
+        self.update_button.state(["disabled"])
+
+        def work():
+            try:
+                update.install(
+                    asset,
+                    lambda n, total: self._say(
+                        f"Downloading update {n >> 20}/{total >> 20} MB..."
+                    ),
+                )
+                self.events.put(("quit",))
+            except Exception as e:
+                log.exception("Update failed")
+                self.events.put(("update_failed", f"Update failed: {e}"))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    # events -------------------------------------------------------------
 
     def _poll(self):
+        """Apply queued events on the Tk thread, then poll again."""
         try:
             while True:
-                ev = self.events.get_nowait()
-                kind = ev[0]
-                if kind == "status":
-                    self.status.set(ev[1])
-                elif kind == "error":
-                    self.busy = False
-                    self.status.set(ev[1])
-                elif kind == "loaded":
-                    _, self.game, self.index, self.progress, self.adv = ev
-                    self.busy = False
-                    who = " with your TarkovTracker progress" if self.progress else ""
-                    self.status.set(
-                        f"Ready{who}. Open your stash and press {self.settings['hotkey']}."
-                    )
-                elif kind == "scanned":
-                    self.busy = False
-                    self._show(*ev[1:])
-                elif kind == "hotkey":
-                    self.on_hotkey()
-                elif kind == "update":
-                    self.update_btn.configure(
-                        text=f"Update to {ev[1]}",
-                        command=lambda a=ev[2]: self._install_update(a),
-                    )
-                    self.update_btn.pack(side="right")
-                elif kind == "update_failed":
-                    self.update_btn.state(["!disabled"])
-                    self.status.set(ev[1])
-                elif kind == "quit":
-                    self.root.destroy()  # the new version starts when this exits
+                kind, *args = self.events.get_nowait()
+                if kind == "quit":
+                    self.root.destroy()  # the updater starts the new version
                     return
+                self._handle(kind, *args)
         except queue.Empty:
             pass
-        self.root.after(50, self._poll)
+        self.root.after(POLL_MS, self._poll)
+
+    def _handle(self, kind: str, *args):
+        if kind == "status":
+            self.status.set(args[0])
+        elif kind == "error":
+            self.busy = False
+            self.status.set(args[0])
+        elif kind == "loaded":
+            self.game, self.index, self.progress, self.advisor = args
+            self.busy = False
+            who = " with your TarkovTracker progress" if self.progress else ""
+            self.status.set(
+                f"Ready{who}. Open your stash and press {self.settings['hotkey']}."
+            )
+        elif kind == "scanned":
+            self.busy = False
+            self._show_scan(*args)
+        elif kind == "hotkey":
+            self.on_hotkey()
+        elif kind == "update_found":
+            tag, asset = args
+            self.update_button.configure(
+                text=f"Update to {tag}", command=lambda: self._install_update(asset)
+            )
+            self.update_button.pack(side="right")
+        elif kind == "update_failed":
+            self.update_button.state(["!disabled"])
+            self.status.set(args[0])
 
 
 def main():
     logging.basicConfig(
-        filename=data.data_dir() / "log.txt",
+        filename=storage.data_dir() / "log.txt",
         level=logging.INFO,
-        format="%(asctime)s %(levelname)s %(message)s",
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
-    if sys.argv[1:2] == ["--apply-update"]:  # started by install() as the new exe
+    if sys.argv[1:2] == ["--apply-update"]:  # this is the new exe, see update.py
         update.apply(int(sys.argv[2]), Path(sys.argv[3]))
         return
     update.cleanup()
-    if WIN:
-        # own taskbar entry and icon, also when started as pythonw from source
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("KeepOrSell")
-        try:
-            result = ctypes.windll.shcore.SetProcessDpiAwareness(2)  # real pixels
-            if result != 0:
-                ctypes.windll.user32.SetProcessDPIAware()
-        except (AttributeError, OSError):
-            ctypes.windll.user32.SetProcessDPIAware()
+    setup_process()
     root = tk.Tk()
     App(root)
     root.mainloop()

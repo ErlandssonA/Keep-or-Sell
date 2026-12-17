@@ -1,0 +1,126 @@
+"""The few Windows APIs the app needs, through ctypes.
+
+All of it is ordinary desktop-app behavior: a global hotkey registered with
+RegisterHotKey (the same mechanism Discord and OBS use), a window style
+that lets mouse clicks pass through the overlay, and DPI awareness. Nothing
+here touches the game's process, memory, files or input.
+"""
+
+import ctypes
+import sys
+import threading
+import tkinter as tk
+
+WIN = sys.platform == "win32"
+
+MOD_ALT, MOD_CONTROL, MOD_SHIFT, MOD_NOREPEAT = 0x1, 0x2, 0x4, 0x4000
+VK_F1 = 0x70
+WM_QUIT, WM_HOTKEY = 0x0012, 0x0312
+GWL_EXSTYLE = -20
+WS_EX_TRANSPARENT = 0x20  # clicks go to the window below
+WS_EX_TOOLWINDOW = 0x80  # no taskbar button
+WS_EX_LAYERED = 0x80000  # required for WS_EX_TRANSPARENT to take effect
+WS_EX_NOACTIVATE = 0x8000000  # never takes focus from the game
+
+
+def parse_hotkey(text: str) -> tuple[int, int]:
+    """'Ctrl+Shift+F8' -> (modifier flags, virtual key code).
+
+    Raises ValueError with a message fit for the user.
+    """
+    mods, vk = 0, 0
+    for part in text.replace(" ", "").upper().split("+"):
+        if part in ("CTRL", "CONTROL"):
+            mods |= MOD_CONTROL
+        elif part == "ALT":
+            mods |= MOD_ALT
+        elif part == "SHIFT":
+            mods |= MOD_SHIFT
+        elif part.startswith("F") and part[1:].isdigit() and 1 <= int(part[1:]) <= 24:
+            vk = VK_F1 + int(part[1:]) - 1
+        elif len(part) == 1 and part.isalnum():
+            vk = ord(part)  # letters and digits are their own key codes
+        else:
+            raise ValueError(f"unknown key: {part}")
+    if not vk:
+        raise ValueError("no key given")
+    return mods, vk
+
+
+class Hotkey(threading.Thread):
+    """A global hotkey that also works while the game has focus.
+
+    RegisterHotKey posts WM_HOTKEY to the registering thread, so this thread
+    runs its own message loop. on_press runs on this thread, not Tk's.
+    """
+
+    def __init__(self, text: str, on_press):
+        super().__init__(daemon=True)
+        self.mods, self.vk = parse_hotkey(text)
+        self.on_press = on_press
+        self.thread_id = 0
+        self.ready = threading.Event()  # set once registration was tried
+        self.failed = False  # another app holds the key
+
+    def run(self):
+        from ctypes import wintypes
+
+        user32 = ctypes.windll.user32
+        self.thread_id = ctypes.windll.kernel32.GetCurrentThreadId()
+        if not user32.RegisterHotKey(None, 1, self.mods | MOD_NOREPEAT, self.vk):
+            self.failed = True
+            self.ready.set()
+            return
+        self.ready.set()
+        msg = wintypes.MSG()
+        while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+            if msg.message == WM_HOTKEY:
+                self.on_press()
+        user32.UnregisterHotKey(None, 1)
+
+    def stop(self):
+        if self.thread_id:
+            ctypes.windll.user32.PostThreadMessageW(self.thread_id, WM_QUIT, 0, 0)
+
+
+def click_through(win: tk.Toplevel):
+    """Make a window ignore the mouse and focus, so the game keeps both."""
+    if not WIN:
+        return
+    user32 = ctypes.windll.user32
+    get_parent = user32.GetParent
+    get_parent.argtypes = [ctypes.c_void_p]
+    get_parent.restype = ctypes.c_void_p
+    hwnd = get_parent(win.winfo_id())  # Tk's frame window around the widget
+    # The pointer-sized variants only exist in 64-bit user32.
+    if ctypes.sizeof(ctypes.c_void_p) == 8:
+        get_style, set_style = user32.GetWindowLongPtrW, user32.SetWindowLongPtrW
+        long_ptr = ctypes.c_ssize_t
+    else:
+        get_style, set_style = user32.GetWindowLongW, user32.SetWindowLongW
+        long_ptr = ctypes.c_int
+    get_style.argtypes = [ctypes.c_void_p, ctypes.c_int]
+    get_style.restype = long_ptr
+    set_style.argtypes = [ctypes.c_void_p, ctypes.c_int, long_ptr]
+    set_style.restype = long_ptr
+    style = get_style(hwnd, GWL_EXSTYLE)
+    style |= WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE
+    set_style(hwnd, GWL_EXSTYLE, style)
+
+
+def setup_process():
+    """Own taskbar identity and real-pixel DPI; call before creating windows.
+
+    Without DPI awareness, Windows scales the screenshot and the overlay on
+    high-DPI screens and both stop lining up with the game.
+    """
+    if not WIN:
+        return
+    # own taskbar entry and icon, also when run as pythonw from source
+    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("KeepOrSell")
+    try:
+        per_monitor = 2
+        if ctypes.windll.shcore.SetProcessDpiAwareness(per_monitor) != 0:
+            ctypes.windll.user32.SetProcessDPIAware()
+    except (AttributeError, OSError):  # Windows before 8.1 has no shcore
+        ctypes.windll.user32.SetProcessDPIAware()

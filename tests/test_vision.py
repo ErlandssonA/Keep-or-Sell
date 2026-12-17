@@ -9,6 +9,7 @@ import numpy as np
 
 from keep_or_sell import vision
 from keep_or_sell.vision import S
+from keep_or_sell.vision.text import items_named
 
 ICONS = {"a": (1, 1), "b": (1, 1), "c": (2, 1), "d": (1, 2), "e": (2, 2)}
 # (item, col, row, rotated)
@@ -158,7 +159,7 @@ class Helpers(unittest.TestCase):
             index.by_name.setdefault(name, []).append(((1, 1), n))
 
         def hit(text, wide=False):
-            return [n for _, n in vision._named(index, vision.norm_name(text), wide)]
+            return [n for _, n in items_named(index, vision.norm_name(text), wide)]
 
         self.assertEqual(hit("BattleMa"), [0])  # cut to the item width
         self.assertEqual(hit("6123"), [1])  # L read as 1

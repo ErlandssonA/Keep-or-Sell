@@ -268,6 +268,20 @@ it sends nothing about you. There is no telemetry.
 Install Python 3.11 or newer and double-click `run.bat`, or run
 `python -m keep_or_sell` after `pip install -r requirements.txt`.
 
+Where things live in `keep_or_sell/`:
+
+| Path | What it does |
+| --- | --- |
+| `vision/` | Finds items in a screenshot: grid lines, text, icon matching |
+| `advisor/` | Decides keep or sell: quest and hideout needs, ammo, flea fees |
+| `gamedata.py`, `tracker.py` | tarkov.dev data and TarkovTracker progress |
+| `app.py`, `ui/` | The window, the overlay and the background work |
+| `storage.py` | Settings and everything else kept on disk |
+| `win32.py` | Hotkey, click-through overlay and DPI setup |
+| `update.py` | One-click updates from GitHub Releases |
+
+Run the tests with `python -m unittest discover -s tests`.
+
 ## Credits
 
 - Inspired by [RatScanner](https://github.com/RatScanner/RatScanner); the item

@@ -1,0 +1,167 @@
+"""Decide per item: keep it, sell it to a trader, or sell it on the flea.
+
+For each item the first rule that applies wins:
+
+1. Money is money.
+2. Keep it if an open quest or hideout upgrade still needs it.
+3. Keep good ammo for its caliber (see ammo.py).
+4. Keep it if it unlocks on the flea within a few levels and the flea
+   pays enough more to be worth the wait.
+5. Sell on the flea if it pays clearly more than the best trader.
+6. Otherwise sell to the best trader, or on the flea if no trader buys it.
+"""
+
+from collections import defaultdict
+
+from .advice import Action, Advice
+from .ammo import KEEP_SHARE, ammo_table, round_of, worth_keeping
+from .fees import flea_fee
+from .labels import need_summary, short_rub
+from .needs import MAX_LEVEL, MONEY, collect_needs
+
+FLEA_WAIT_LEVELS = 3  # hold an item for the flea if it unlocks this soon
+FLEA_MIN_SHARE = 0.1  # the flea must also beat the trader by this share
+
+
+class Advisor:
+    """Advice for scanned items, given game data, progress and settings.
+
+    progress is TarkovTracker's progress document, or None to treat every
+    quest and hideout level as open. Its player level overrides the
+    player_level setting.
+    """
+
+    def __init__(
+        self, game, progress: dict | None = None, settings: dict | None = None
+    ):
+        s = settings or {}
+        self.game = game
+        self.needs = collect_needs(
+            game, progress, int(s.get("quest_max_level", MAX_LEVEL))
+        )
+        self.level = int(
+            (progress or {}).get("playerLevel") or s.get("player_level", 15)
+        )
+        self.flea_min_gain = int(s.get("flea_min_gain", 5000))
+        mode = s.get("ammo_keep")
+        mode = mode if isinstance(mode, str) else "good"
+        self.ammo_share = KEEP_SHARE.get(mode, KEEP_SHARE["good"])
+        self.ammo = ammo_table(game.items)
+        flea = game.flea
+        self.flea_on = flea.get("enabled", True)
+        self.flea_level = flea.get("minPlayerLevel", 15)
+        self.offer_rate = flea.get("sellOfferFeeRate", 0.05)
+        self.sale_rate = flea.get("sellRequirementFeeRate", 0.05)
+        self.intel3 = bool(s.get("intel_center_3", False))
+        excluded = set(s.get("excluded_traders", []))
+        self.traders = {
+            tid: name for tid, name in game.traders.items() if name not in excluded
+        }
+
+    def price(self, item: dict) -> tuple[str, int, int, int]:
+        """(best trader, its price, flea price after fee, level the flea needs).
+
+        The flea price is given even while the player's level is too low,
+        so the advice can weigh waiting for it.
+        """
+        trader, trader_price = "", 0
+        for offer in item.get("sellToTrader") or []:
+            name = self.traders.get(offer["trader"])
+            if name and offer["priceRUB"] > trader_price:
+                trader, trader_price = name, offer["priceRUB"]
+        flea_net = 0
+        listing = item.get("lastLowPrice") or item.get("avg24hPrice") or 0
+        if self.flea_on and listing and "noFlea" not in item["types"]:
+            base = item.get("basePrice") or 0
+            fee = flea_fee(listing, base, self.offer_rate, self.sale_rate, self.intel3)
+            flea_net = listing - fee
+        level = max(self.flea_level, item.get("minLevelForFlea") or 0)
+        return trader, trader_price, flea_net, level
+
+    def advise(self, scanned: list[tuple[str, bool | None]]) -> list[Advice]:
+        """Advice per scanned (item id, found in raid), in scan order.
+
+        Each copy uses up one unit of an open need, so the third copy of an
+        item a quest needs twice is free to sell. A copy that is surely not
+        found in raid only fills needs that don't ask for found in raid.
+        """
+        left_fir: dict[str, int] = defaultdict(int)
+        left_any: dict[str, int] = defaultdict(int)
+        for item_id, needs in self.needs.items():
+            for n in needs:
+                (left_fir if n.fir else left_any)[item_id] += n.count
+
+        out = []
+        for item_id, fir in scanned:
+            item = self.game.items[item_id]
+            trader, trader_price, flea_net, flea_level = self.price(item)
+            usable_flea = flea_net if self.level >= flea_level else 0
+            best = max(trader_price, usable_flea)
+            a = Advice(
+                item_id,
+                item["name"],
+                item["shortName"],
+                Action.NONE,
+                price=best,
+                per_slot=best // _slots(item),
+                trader=trader,
+                trader_price=trader_price,
+                flea_net=usable_flea,
+                needs=self.needs.get(item_id, []),
+                fir=fir,
+            )
+            r = round_of(self.ammo, item)
+            if r:
+                a.pen, a.ammo_rank = r.pen, r.rank_text
+
+            if item_id in MONEY:
+                a.action = Action.MONEY
+            elif fir is not False and left_fir[item_id] > 0:
+                left_fir[item_id] -= 1
+                a.action, a.where = Action.KEEP, need_summary(a.needs)
+            elif left_any[item_id] > 0:
+                left_any[item_id] -= 1
+                a.action, a.where = Action.KEEP, need_summary(a.needs)
+            elif r and worth_keeping(r, self.ammo_share):
+                a.action = Action.KEEP
+                a.where = (
+                    f"Good ammo: pen {r.pen}, {r.rank_text} of {r.caliber}"
+                    f" (best {r.best})"
+                )
+            elif self._worth_waiting(flea_net, usable_flea, flea_level, trader_price):
+                a.action, a.price, a.flea_level = Action.KEEP, flea_net, flea_level
+                a.per_slot = flea_net // _slots(item)
+                a.where = (
+                    f"Flea at level {flea_level}: {short_rub(flea_net)} ₽"
+                    f" (+{short_rub(flea_net - trader_price)} vs {trader or 'no trader'})"
+                )
+            elif usable_flea > 0 and self._flea_pays(
+                usable_flea - trader_price, trader_price, 1
+            ):
+                a.action, a.where, a.price = Action.FLEA, "Flea", usable_flea
+            elif trader_price > 0:
+                a.action, a.where, a.price = Action.TRADER, trader, trader_price
+            elif usable_flea > 0:
+                a.action, a.where, a.price = Action.FLEA, "Flea", usable_flea
+            out.append(a)
+        return out
+
+    def _flea_pays(self, gain: int, trader_price: int, levels: int) -> bool:
+        """Whether the flea's gain over the trader is worth it.
+
+        Waiting must earn the minimum gain again for every level to go.
+        """
+        return gain >= max(self.flea_min_gain * levels, trader_price * FLEA_MIN_SHARE)
+
+    def _worth_waiting(self, flea_net, usable_flea, flea_level, trader_price) -> bool:
+        """Whether to hold an item until the player's level unlocks its flea sale."""
+        if not flea_net or usable_flea:
+            return False  # no flea price, or already sellable there
+        levels = flea_level - self.level
+        return 0 < levels <= FLEA_WAIT_LEVELS and self._flea_pays(
+            flea_net - trader_price, trader_price, levels
+        )
+
+
+def _slots(item: dict) -> int:
+    return (item.get("width") or 1) * (item.get("height") or 1)

@@ -1,0 +1,122 @@
+"""Everything the app keeps on disk, all in one folder outside the app.
+
+%LOCALAPPDATA%\\KeepOrSell on Windows, ~/.cache/keep-or-sell elsewhere:
+settings, the tarkov.dev cache, item icons, icons learned from the player's
+game, debug images and the log. Keeping it outside the app folder lets an
+update replace the app without touching any of it.
+"""
+
+import json
+import logging
+import os
+import sys
+import time
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+from .advisor import MAX_LEVEL
+
+DEFAULTS = {
+    "mode": "regular",  # "regular" (PvP) or "pve"
+    "tracker_token": "",
+    "hotkey": "F8",
+    "player_level": 15,  # used when TarkovTracker gives no level
+    "flea_min_gain": 5000,
+    "ammo_keep": "good",
+    "quest_max_level": MAX_LEVEL,
+}
+
+log = logging.getLogger(__name__)
+
+
+def data_dir() -> Path:
+    """The app's data folder, created on first use."""
+    if sys.platform == "win32":
+        base = Path(os.environ.get("LOCALAPPDATA", Path.home()))
+        d, old = base / "KeepOrSell", base / "TarkovInvHelper"
+    else:
+        base = Path.home() / ".cache"
+        d, old = base / "keep-or-sell", base / "tarkov-inv-helper"
+    if not d.exists() and old.exists():
+        try:  # keep settings, token and learned icons from before the rename
+            old.rename(d)
+        except OSError:
+            pass
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def load_settings() -> dict:
+    """Saved settings over the defaults; defaults alone if the file is bad."""
+    f = data_dir() / "config.json"
+    settings = dict(DEFAULTS)
+    if f.exists():
+        try:
+            settings.update(json.loads(f.read_text("utf-8")))
+        except ValueError:
+            log.exception("Unreadable config.json, using defaults")
+    return settings
+
+
+def save_settings(settings: dict):
+    (data_dir() / "config.json").write_text(json.dumps(settings, indent=2), "utf-8")
+
+
+def _learned_dir() -> Path:
+    return data_dir() / "learned"
+
+
+def load_learned_icons(items: dict):
+    """Yield (item id, icon) for every saved icon of a known item."""
+    for f in _learned_dir().glob("*.png"):
+        if f.stem not in items:
+            continue
+        try:
+            # imdecode(fromfile) instead of imread: it handles non-ASCII
+            # paths, such as a Windows user folder with "ö" in its name
+            icon = cv2.imdecode(np.fromfile(f, np.uint8), cv2.IMREAD_COLOR)
+        except OSError:
+            log.exception("Could not read learned icon %s", f)
+            continue
+        if icon is not None:
+            yield f.stem, icon
+
+
+def save_learned_icon(item_id: str, icon: np.ndarray):
+    """Save an icon; a failure only costs the icon, so it is logged."""
+    folder = _learned_dir()
+    ok, png = cv2.imencode(".png", icon)
+    if not ok:
+        return
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        png.tofile(folder / f"{item_id}.png")  # tofile for non-ASCII paths, as above
+    except OSError:
+        log.exception("Could not save learned icon for %s", item_id)
+
+
+def save_debug_images(shot: np.ndarray, dets, advice) -> Path:
+    """Save a scan's screenshot and a copy marked with what was found.
+
+    These are what a bug report needs. Returns their folder.
+    """
+    folder = data_dir() / "debug"
+    folder.mkdir(exist_ok=True)
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    cv2.imwrite(str(folder / f"{stamp}-screen.png"), shot)
+    marked = shot.copy()
+    for d, a in zip(dets, advice):
+        cv2.rectangle(marked, (d.x, d.y), (d.x + d.w, d.y + d.h), (0, 255, 0), 2)
+        cv2.putText(
+            marked,
+            f"{a.short} {d.score:.2f}",
+            (d.x + 3, d.y + d.h - 6),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.4,
+            (0, 255, 255),
+            1,
+        )
+    cv2.imwrite(str(folder / f"{stamp}-result.png"), marked)
+    return folder
