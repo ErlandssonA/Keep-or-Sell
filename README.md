@@ -36,7 +36,7 @@ It only looks at your screen. It never touches the game: see
 4. In Tarkov, set **Settings > Graphics > Screen mode** to **Borderless**. An
    overlay can't draw over exclusive fullscreen.
 
-Requirements: Windows 10 or 11, the game in English, on your main monitor.
+Requirements: Windows (tested on Windows 11), the game in English, on your main monitor.
 
 **Updates:** when a newer release is out, an **Update to vX.Y.Z** button
 shows up at the top right. Click it and the app downloads the new version,
