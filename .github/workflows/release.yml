@@ -47,6 +47,8 @@ jobs:
         run: |
           $v = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}".TrimStart("v") } else { "0.0.0" }
           $t = ($v.Split(".") + "0") -join ", "
+          # the app compares this with the latest release to offer updates
+          Set-Content keep_or_sell\__init__.py "__version__ = `"$v`""
           @"
           VSVersionInfo(
             ffi=FixedFileInfo(filevers=($t), prodvers=($t)),

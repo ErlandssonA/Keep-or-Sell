@@ -16,7 +16,7 @@ import cv2
 import numpy as np
 from PIL import ImageGrab
 
-from . import advisor, data, vision
+from . import advisor, data, update, vision
 
 WIN = sys.platform == "win32"
 DEFAULTS = {
@@ -169,6 +169,7 @@ class App:
         self._load(force=False)
         root.after(100, self._poll)
         root.after(REFRESH_MS, self._auto_refresh)
+        threading.Thread(target=self._check_update, daemon=True).start()
 
     # UI ---------------------------------------------------------------------
 
@@ -314,6 +315,7 @@ class App:
         ttk.Button(bar, text="Save debug image", command=self._save_debug).pack(
             side="left", padx=6
         )
+        self.update_btn = ttk.Button(bar, style="Accent.TButton")  # shown if newer
         self.status = tk.StringVar(value="Starting...")
         ttk.Label(
             self.root, textvariable=self.status, style="Muted.TLabel", padding=(12, 0)
@@ -462,6 +464,32 @@ class App:
         except Exception as e:
             log.exception("load")
             self.events.put(("error", f"Loading failed: {e}"))
+
+    def _check_update(self):
+        try:
+            found = update.check()
+        except Exception:
+            log.exception("update check")
+            return
+        if found:
+            self.events.put(("update", *found))
+
+    def _install_update(self, asset: dict):
+        self.update_btn.state(["disabled"])
+        say = lambda m: self.events.put(("status", m))
+
+        def work():
+            try:
+                update.install(
+                    asset,
+                    lambda n, t: say(f"Downloading update {n >> 20}/{t >> 20} MB..."),
+                )
+                self.events.put(("quit",))
+            except Exception as e:
+                log.exception("update")
+                self.events.put(("update_failed", f"Update failed: {e}"))
+
+        threading.Thread(target=work, daemon=True).start()
 
     def _auto_refresh(self):
         self._load(force=False)
@@ -669,6 +697,18 @@ class App:
                     self._show(*ev[1:])
                 elif kind == "hotkey":
                     self.on_hotkey()
+                elif kind == "update":
+                    self.update_btn.configure(
+                        text=f"Update to {ev[1]}",
+                        command=lambda a=ev[2]: self._install_update(a),
+                    )
+                    self.update_btn.pack(side="right")
+                elif kind == "update_failed":
+                    self.update_btn.state(["!disabled"])
+                    self.status.set(ev[1])
+                elif kind == "quit":
+                    self.root.destroy()  # the new version starts when this exits
+                    return
         except queue.Empty:
             pass
         self.root.after(50, self._poll)
@@ -680,6 +720,10 @@ def main():
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(message)s",
     )
+    if sys.argv[1:2] == ["--apply-update"]:  # started by install() as the new exe
+        update.apply(int(sys.argv[2]), Path(sys.argv[3]))
+        return
+    update.cleanup()
     if WIN:
         # own taskbar entry and icon, also when started as pythonw from source
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("KeepOrSell")

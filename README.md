@@ -38,6 +38,13 @@ It only looks at your screen. It never touches the game: see
 
 Requirements: Windows 10 or 11, the game in English, on your main monitor.
 
+**Updates:** when a newer release is out, an **Update to vX.Y.Z** button
+shows up at the top right. Click it and the app downloads the new version,
+checks it against the SHA-256 GitHub lists for the release, replaces itself
+in the same folder and restarts. Your settings, token and learned icons are
+kept: they live in `%LOCALAPPDATA%\KeepOrSell`, not in the app folder.
+Versions before v0.2.4 have no updater, so update those by hand once.
+
 ### If Windows or your antivirus blocks it
 
 The app is built with PyInstaller, which packs Python and the app into one
@@ -230,7 +237,8 @@ Everything stays on your PC, in `%LOCALAPPDATA%\KeepOrSell`: settings,
 cached prices, item icons and the item crops the app learns from. Your
 TarkovTracker token is only sent to TarkovTracker to read your progress.
 Screenshots are kept only in memory, unless you press **Save debug image**.
-There is no telemetry.
+At start the app asks GitHub for the latest release number to offer updates;
+it sends nothing about you. There is no telemetry.
 
 ## How it works
 
