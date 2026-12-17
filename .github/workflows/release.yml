@@ -22,13 +22,15 @@ jobs:
 
       - name: Install
         # Build PyInstaller's launcher from source: the prebuilt one is shared
-        # with malware, so antivirus heuristics flag it.
+        # with malware, so antivirus heuristics flag it. Package versions are
+        # pinned in build-constraints.txt.
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           $PSNativeCommandUseErrorActionPreference = $true
-          python -m pip install -r requirements.txt
-          python -m pip download pyinstaller --no-binary :all: --no-deps -d pyi
+          $pins = ".github\build-constraints.txt"
+          python -m pip install -r requirements.txt -c $pins
+          python -m pip download pyinstaller -c $pins --no-binary :all: --no-deps -d pyi
           tar xzf (Get-ChildItem pyi\pyinstaller-*.tar.gz) -C pyi
           $src = (Get-ChildItem pyi -Directory)[0].FullName
           $exe = "$src\PyInstaller\bootloader\Windows-64bit-intel\runw.exe"
@@ -37,7 +39,7 @@ jobs:
           python ./waf all
           Pop-Location
           "compiled: " + (Get-FileHash $exe).Hash
-          python -m pip install $src
+          python -m pip install $src -c $pins
 
       - name: Test
         run: python -m unittest discover -s tests
@@ -47,8 +49,10 @@ jobs:
         run: |
           $v = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}".TrimStart("v") } else { "0.0.0" }
           $t = ($v.Split(".") + "0") -join ", "
-          # the app compares this with the latest release to offer updates
-          Set-Content keep_or_sell\__init__.py "__version__ = `"$v`""
+          # The app compares this with the latest release to offer updates.
+          # Manual runs are test builds: "dev" shows no version or update.
+          $app = if ("${{ github.ref_type }}" -eq "tag") { $v } else { "dev" }
+          Set-Content keep_or_sell\__init__.py "__version__ = `"$app`""
           @"
           VSVersionInfo(
             ffi=FixedFileInfo(filevers=($t), prodvers=($t)),

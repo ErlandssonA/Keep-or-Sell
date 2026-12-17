@@ -19,7 +19,7 @@ from tkinter import ttk
 import numpy as np
 from PIL import ImageGrab
 
-from . import advisor, gamedata, storage, tracker, update, vision
+from . import __version__, advisor, gamedata, storage, tracker, update, vision
 from .ui import theme
 from .ui.overlay import Overlay
 from .ui.results import Results
@@ -47,7 +47,8 @@ class App:
         self.hotkey: Hotkey | None = None
         self.last_scan = None  # (screenshot, detections, advice), for debug saves
 
-        root.title("Keep or Sell")
+        dev = __version__ == "dev"  # run from source, or a test build
+        root.title("Keep or Sell" if dev else f"Keep or Sell {__version__}")
         if WIN:  # the .ico has crisp small sizes for the title bar and taskbar
             root.iconbitmap(default=str(ASSETS / "icon.ico"))
         else:

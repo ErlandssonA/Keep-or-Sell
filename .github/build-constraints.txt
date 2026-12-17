@@ -1,0 +1,29 @@
+# Exact package versions for release builds, so a release only changes when
+# the code does. These are from the v0.2.5 build. To update, raise a version
+# here and check the next build. requirements.txt keeps version ranges, so
+# running from source still works on every supported Python.
+altgraph==0.17.5
+certifi==2026.11.20
+charset_normalizer==3.5.3
+colorlog==6.12.0
+flatbuffers==26.12.11
+idna==3.22
+numpy==2.5.5
+omegaconf==2.4.0
+onnxruntime==1.32.0
+opencv-python-headless==5.1.0.95
+pefile==2024.8.26
+pillow==13.0.0
+protobuf==7.37.0
+pyclipper==1.4.0
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.11
+pywin32-ctypes==0.2.3
+PyYAML==6.0.5
+rapidocr==3.10.1
+requests==2.34.2
+setuptools==84.2.1
+Shapely==2.2.0
+six==1.17.0
+tqdm==4.70.2
+urllib3==2.8.1

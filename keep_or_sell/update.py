@@ -31,8 +31,8 @@ def _ver(tag: str) -> tuple[int, ...]:
 
 def check() -> tuple[str, dict] | None:
     """(tag, zip asset) of the latest release if it is newer than this build."""
-    if not getattr(sys, "frozen", False):  # from source: update with git pull
-        return None
+    if not getattr(sys, "frozen", False) or __version__ == "dev":
+        return None  # from source, update with git pull; test builds don't
     rel = get_json(LATEST, timeout=15)
     asset = next((a for a in rel["assets"] if a["name"] == ASSET), None)
     if asset and _ver(rel["tag_name"]) > _ver(__version__):
