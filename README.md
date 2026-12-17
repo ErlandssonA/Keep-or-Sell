@@ -278,3 +278,7 @@ Install Python 3.11 or newer and double-click `run.bat`, or run
 
 Escape from Tarkov and its item images are trademarks and property of
 Battlestate Games Limited.
+
+## License
+
+[MIT](LICENSE). Use, change and share it freely; it comes with no warranty.
