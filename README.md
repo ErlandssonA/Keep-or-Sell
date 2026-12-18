@@ -29,8 +29,8 @@ It only looks at your screen. It never touches the game: see
    [latest release](https://github.com/ErlandssonA/Keep-or-Sell/releases/latest).
 2. Extract it to a folder that stays put (for example
    `C:\Games\KeepOrSell`) and run `KeepOrSell.exe`. The exe is not
-   code-signed, so Windows SmartScreen may warn about an unknown app: click
-   **More info**, then **Run anyway**.
+   code-signed, so Windows SmartScreen may warn about an unknown publisher.
+   [Check the download](#check-the-download) first.
 3. The first start downloads prices and item icons from tarkov.dev (about
    60 MB, once).
 4. In Tarkov, set **Settings > Graphics > Screen mode** to **Borderless**. An
@@ -45,31 +45,39 @@ in the same folder and restarts. Your settings, token and learned icons are
 kept: they live in `%LOCALAPPDATA%\KeepOrSell`, not in the app folder.
 Versions before v0.2.4 have no updater, so update those by hand once.
 
+### Check the download
+
+Every release is built by
+[GitHub Actions](https://github.com/ErlandssonA/Keep-or-Sell/actions) straight
+from the tagged code in this repository, with nothing added by hand. To check
+that your zip is the file GitHub Actions built:
+
+1. On the [release page](https://github.com/ErlandssonA/Keep-or-Sell/releases/latest),
+   find the SHA-256 shown next to `KeepOrSell-windows.zip`.
+2. In PowerShell, in the folder with the zip, run
+   `Get-FileHash KeepOrSell-windows.zip`.
+3. Both values must match (upper or lower case doesn't matter). If they
+   don't, delete the zip and don't run it.
+
+You can also skip the exe and [run from source](#run-from-source) at the
+release's tag.
+
 ### If Windows or your antivirus blocks it
 
 The app is built with PyInstaller, which packs Python and the app into one
 program, and the exe is not code-signed. Some antivirus programs flag files
-like that by mistake, because malware sometimes uses the same packer. If
-Windows Defender quarantines `KeepOrSell.exe` or the zip:
+like that by mistake, because malware sometimes uses the same packer.
 
-1. Open **Windows Security > Virus & threat protection > Protection history**,
-   select the blocked item and choose **Actions > Allow on device**.
-2. To stop it from coming back, go to **Virus & threat protection > Manage
-   settings > Exclusions > Add or remove exclusions** and add the app's folder
-   as a **Folder** exclusion. Only exclude this folder; never turn your
-   antivirus off.
+If Windows or your antivirus blocks or quarantines the download, stop there:
+don't restore the file, don't add exclusions and don't turn your antivirus
+off. Instead:
 
-Other antivirus programs have similar "restore" and "exclusion" settings.
-
-Every release is built by
-[GitHub Actions](https://github.com/ErlandssonA/Keep-or-Sell/actions) straight
-from the code in this repository, with nothing added by hand. To double-check
-a download, upload the zip to [VirusTotal](https://www.virustotal.com), or
-[run from source](#run-from-source) instead. On VirusTotal a few engines may
-still flag it with generic labels like "Unsafe" or "BehavesLike...": those are
-guesses from patterns in the file, not a found virus. If Defender flags a release,
-you can report it as a false positive to
-[Microsoft](https://www.microsoft.com/en-us/wdsi/filesubmission).
+- Report it as a false positive through your antivirus vendor's official
+  channel, for example
+  [Microsoft's file submission page](https://www.microsoft.com/en-us/wdsi/filesubmission)
+  for Windows Defender.
+- Or [run from source](#run-from-source) at the release's tag, which needs no
+  exe.
 
 To update, download the new release and replace the folder. Settings and
 caches live in `%LOCALAPPDATA%\KeepOrSell` and are kept. (Versions before
@@ -267,6 +275,11 @@ it sends nothing about you. There is no telemetry.
 
 Install Python 3.11 or newer and double-click `run.bat`, or run
 `python -m keep_or_sell` after `pip install -r requirements.txt`.
+
+To run the exact code of a release, use its tag: download **Source code
+(zip)** from that release's page, or run
+`git clone --branch v0.2.6 https://github.com/ErlandssonA/Keep-or-Sell.git`
+(replace `v0.2.6` with the release you want).
 
 Where things live in `keep_or_sell/`:
 
