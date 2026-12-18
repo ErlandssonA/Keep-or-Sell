@@ -87,11 +87,29 @@ jobs:
 
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >
-          gh release create ${{ github.ref_name }} KeepOrSell-windows.zip
-          --title "${{ github.ref_name }}" --generate-notes
+        # Links point at main, not the tag, so fixes to the guide reach
+        # every release. gh puts these notes above the generated changelog.
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
+          $sha = (Get-FileHash KeepOrSell-windows.zip).Hash.ToLower()
+          $readme = "https://github.com/${{ github.repository }}"
+          $notes = @'
+          **First time?** Download `KeepOrSell-windows.zip` below and follow the [Download guide]({readme}#download). It shows how to [check the download]({readme}#check-the-download) and what to do if Windows or your antivirus blocks it. Already on v0.2.4 or later? Use the **Update** button at the top right of the app instead.
+
+          SHA-256 of `KeepOrSell-windows.zip`:
+
+          ```
+          {sha}
+          ```
+          '@
+          $notes.Replace("{readme}", $readme).Replace("{sha}", $sha) | Set-Content notes.md
+          Get-Content notes.md
+          gh release create "${{ github.ref_name }}" KeepOrSell-windows.zip `
+            --title "${{ github.ref_name }}" --notes-file notes.md --generate-notes
 
       - name: Keep build (manual runs)
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
