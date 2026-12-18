@@ -1,0 +1,31 @@
+name: Bug report
+description: Something is wrong, crashes or gets marked incorrectly
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect and what happened instead?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Shown in the window title, e.g. 0.2.6. Write "source" if you run from source.
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version and screen resolution
+      placeholder: Windows 11, 2560x1440
+  - type: textarea
+    id: files
+    attributes:
+      label: Debug image and log
+      description: >
+        For a wrong scan, press **Save debug image** and attach the files from
+        `%LOCALAPPDATA%\KeepOrSell\debug`, plus `%LOCALAPPDATA%\KeepOrSell\log.txt`.
+        Never paste your TarkovTracker token.

@@ -183,8 +183,8 @@ those for the level 50 quests. Hideout upgrades are always kept.
 
 If a scan looks wrong, press **Save debug image**: it saves the screenshot and
 what was detected to `%LOCALAPPDATA%\KeepOrSell\debug`. The log is
-`%LOCALAPPDATA%\KeepOrSell\log.txt`. Please attach both when you open an
-issue.
+`%LOCALAPPDATA%\KeepOrSell\log.txt`. Please attach both when you
+[open an issue](#bugs-and-ideas).
 
 ## Is it safe?
 
@@ -294,6 +294,14 @@ Where things live in `keep_or_sell/`:
 | `update.py` | One-click updates from GitHub Releases |
 
 Run the tests with `python -m unittest discover -s tests`.
+
+## Bugs and ideas
+
+Found a bug, a wrong mark or a crash, or have an idea? Please
+[open an issue](https://github.com/ErlandssonA/Keep-or-Sell/issues/new/choose)
+and pick **Bug report** or **Feature request**. Check the
+[open issues](https://github.com/ErlandssonA/Keep-or-Sell/issues) first, in
+case someone already reported it.
 
 ## Credits
 
