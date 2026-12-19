@@ -7,11 +7,8 @@ here touches the game's process, memory, files or input.
 """
 
 import ctypes
-import sys
 import threading
 import tkinter as tk
-
-WIN = sys.platform == "win32"
 
 MOD_ALT, MOD_CONTROL, MOD_SHIFT, MOD_NOREPEAT = 0x1, 0x2, 0x4, 0x4000
 VK_F1 = 0x70
@@ -97,8 +94,6 @@ def _frame(win: tk.Misc) -> int:
 
 def click_through(win: tk.Toplevel):
     """Make a window ignore the mouse and focus, so the game keeps both."""
-    if not WIN:
-        return
     user32 = ctypes.windll.user32
     hwnd = _frame(win)
     # The pointer-sized variants only exist in 64-bit user32.
@@ -122,8 +117,6 @@ def dark_title_bar(win: tk.Misc, color: str):
 
     Versions without these attributes ignore them and keep the light bar.
     """
-    if not WIN:
-        return
     hwnd = _frame(win)
     set_attribute = ctypes.windll.dwmapi.DwmSetWindowAttribute
     set_attribute.argtypes = [
@@ -150,8 +143,6 @@ def setup_process():
     Without DPI awareness, Windows scales the screenshot and the overlay on
     high-DPI screens and both stop lining up with the game.
     """
-    if not WIN:
-        return
     # own taskbar entry and icon, also when run as pythonw from source
     ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("KeepOrSell")
     try:
