@@ -13,12 +13,25 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
+      - name: Check tag
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          if ($env:TAG -cnotmatch '^v\d+\.\d+\.\d+$') {
+            throw "Tag $env:TAG must look like v1.2.3"
+          }
+
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            .github/build-constraints.txt
 
       - name: Install
         # Build PyInstaller's launcher from source: the prebuilt one is shared
@@ -80,6 +93,16 @@ jobs:
           --add-data "keep_or_sell\assets;keep_or_sell\assets"
           --collect-all rapidocr
           KeepOrSell.pyw
+
+      - name: Self-test the built app
+        # Starts the exe with --selftest: it loads Tk, the assets and OCR,
+        # then exits. Catches files the build left out before users do.
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          $p = Start-Process dist\KeepOrSell\KeepOrSell.exe -ArgumentList "--selftest" -Wait -PassThru
+          Get-Content "$env:LOCALAPPDATA\KeepOrSell\log.txt" -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { throw "Self-test failed with exit code $($p.ExitCode)" }
 
       - name: Zip
         shell: pwsh
