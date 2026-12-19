@@ -70,8 +70,6 @@ def install(asset: dict, progress):
 
 def _wait(pid: int) -> bool:
     """True once the old app has exited."""
-    if sys.platform != "win32":
-        return True
     k = ctypes.windll.kernel32
     h = k.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE
     if not h:  # already gone

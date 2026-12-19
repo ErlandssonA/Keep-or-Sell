@@ -274,7 +274,7 @@ it sends nothing about you. There is no telemetry.
 
 ## Run from source
 
-Install Python 3.11 or newer and double-click `run.bat`, or run
+On Windows, install Python 3.11 or newer and double-click `run.bat`, or run
 `python -m keep_or_sell` after `pip install -r requirements.txt`.
 
 To run the exact code of a release, use its tag: download **Source code

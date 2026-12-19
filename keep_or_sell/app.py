@@ -24,7 +24,7 @@ from .ui import theme
 from .ui.overlay import Overlay
 from .ui.results import Results
 from .ui.settings_form import SettingsForm
-from .win32 import WIN, Hotkey, dark_title_bar, setup_process
+from .win32 import Hotkey, dark_title_bar, setup_process
 
 REFRESH_MS = 15 * 60 * 1000  # tarkov.dev updates flea prices about this often
 POLL_MS = 50
@@ -49,10 +49,8 @@ class App:
 
         dev = __version__ == "dev"  # run from source, or a test build
         root.title("Keep or Sell" if dev else f"Keep or Sell {__version__}")
-        if WIN:  # the .ico has crisp small sizes for the title bar and taskbar
-            root.iconbitmap(default=str(ASSETS / "icon.ico"))
-        else:
-            root.iconphoto(True, tk.PhotoImage(file=ASSETS / "icon.png"))
+        # the .ico has crisp small sizes for the title bar and taskbar
+        root.iconbitmap(default=str(ASSETS / "icon.ico"))
         root.geometry("980x620")
         root.minsize(760, 420)
         theme.apply(root)
@@ -135,8 +133,6 @@ class App:
         if self.hotkey:
             self.hotkey.stop()
             self.hotkey = None
-        if not WIN:
-            return
         key = self.settings["hotkey"]
         try:
             hotkey = Hotkey(key, lambda: self.events.put(("hotkey",)))
@@ -282,8 +278,7 @@ class App:
             return
         folder = storage.save_debug_images(*self.last_scan)
         self.status.set(f"Saved to {folder}")
-        if WIN:
-            os.startfile(folder)
+        os.startfile(folder)
 
     # updates ------------------------------------------------------------
 
@@ -366,8 +361,7 @@ def selftest() -> bool:
     """
     try:
         root = tk.Tk()
-        if WIN:
-            root.iconbitmap(default=str(ASSETS / "icon.ico"))
+        root.iconbitmap(default=str(ASSETS / "icon.ico"))
         for name in ("icon.png", "check.png"):
             tk.PhotoImage(master=root, file=ASSETS / name)
         root.destroy()

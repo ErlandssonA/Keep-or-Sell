@@ -28,6 +28,7 @@ class UpdateTest(unittest.TestCase):
             with (
                 mock.patch.object(update.sys, "executable", str(new / update.EXE)),
                 mock.patch.object(update.subprocess, "Popen") as popen,
+                mock.patch.object(update, "_wait", return_value=True),
             ):
                 update.apply(0, app)
             self.assertEqual((app / update.EXE).read_text(), "new")
@@ -43,6 +44,7 @@ class UpdateTest(unittest.TestCase):
             with (
                 mock.patch.object(update.sys, "executable", str(new / update.EXE)),
                 mock.patch.object(update.subprocess, "Popen") as popen,
+                mock.patch.object(update, "_wait", return_value=True),
                 self.assertLogs(update.log),
             ):
                 update.apply(0, app)

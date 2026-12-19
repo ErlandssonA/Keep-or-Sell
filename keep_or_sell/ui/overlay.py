@@ -10,7 +10,7 @@ import tkinter as tk
 from .. import vision
 from ..advisor import Action, Advice, label
 from ..vision import Detection
-from ..win32 import WIN, click_through
+from ..win32 import click_through
 from .theme import ACTION_COLORS, BG, FONT
 
 TRANSPARENT = "#010203"  # a color nothing else uses: drawn as see-through
@@ -22,8 +22,7 @@ class Overlay:
         self.window.overrideredirect(True)  # no title bar or border
         self.window.attributes("-topmost", True)
         self.window.configure(bg=TRANSPARENT)
-        if WIN:
-            self.window.attributes("-transparentcolor", TRANSPARENT)
+        self.window.attributes("-transparentcolor", TRANSPARENT)
         self.canvas = tk.Canvas(self.window, bg=TRANSPARENT, highlightthickness=0)
         self.canvas.pack(fill="both", expand=True)
         self.window.withdraw()

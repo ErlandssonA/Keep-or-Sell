@@ -1,15 +1,14 @@
 """Everything the app keeps on disk, all in one folder outside the app.
 
-%LOCALAPPDATA%\\KeepOrSell on Windows, ~/.cache/keep-or-sell elsewhere:
-settings, the tarkov.dev cache, item icons, icons learned from the player's
-game, debug images and the log. Keeping it outside the app folder lets an
-update replace the app without touching any of it.
+%LOCALAPPDATA%\\KeepOrSell: settings, the tarkov.dev cache, item icons,
+icons learned from the player's game, debug images and the log. Keeping
+it outside the app folder lets an update replace the app without touching
+any of it.
 """
 
 import json
 import logging
 import os
-import sys
 import time
 from pathlib import Path
 
@@ -33,12 +32,8 @@ log = logging.getLogger(__name__)
 
 def data_dir() -> Path:
     """The app's data folder, created on first use."""
-    if sys.platform == "win32":
-        base = Path(os.environ.get("LOCALAPPDATA", Path.home()))
-        d, old = base / "KeepOrSell", base / "TarkovInvHelper"
-    else:
-        base = Path.home() / ".cache"
-        d, old = base / "keep-or-sell", base / "tarkov-inv-helper"
+    base = Path(os.environ.get("LOCALAPPDATA", Path.home()))
+    d, old = base / "KeepOrSell", base / "TarkovInvHelper"
     if not d.exists() and old.exists():
         try:  # keep settings, token and learned icons from before the rename
             old.rename(d)
