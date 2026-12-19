@@ -12,6 +12,7 @@ permissions:
 
 jobs:
   test:
+    name: Lint and test
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
