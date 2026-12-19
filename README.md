@@ -297,7 +297,7 @@ Where things live in `keep_or_sell/`:
 Run the tests with `python -m unittest discover -s tests`, and lint with
 `ruff check .` and `ruff format --check .`. GitHub runs the same checks on
 every pull request, and `main` only takes changes through a pull request
-that passes them.
+that passes them. Want to help? Read [CONTRIBUTING.md](CONTRIBUTING.md) first.
 
 To release, push a tag like `v1.2.3` on `main`. The release workflow tests,
 builds and self-tests the app (`KeepOrSell.exe --selftest`), then publishes
@@ -310,6 +310,9 @@ Found a bug, a wrong mark or a crash, or have an idea? Please
 and pick **Bug report** or **Feature request**. Check the
 [open issues](https://github.com/ErlandssonA/Keep-or-Sell/issues) first, in
 case someone already reported it.
+
+Found a security problem? Please report it privately instead, as
+[SECURITY.md](SECURITY.md) explains.
 
 ## Credits
 
