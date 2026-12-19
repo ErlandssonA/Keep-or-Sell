@@ -4,6 +4,7 @@ Press one key and see, for every item in your Escape from Tarkov stash, what to
 keep and where to sell the rest.
 
 [![Latest release](https://img.shields.io/github/v/release/ErlandssonA/Keep-or-Sell)](https://github.com/ErlandssonA/Keep-or-Sell/releases/latest)
+[![CI](https://github.com/ErlandssonA/Keep-or-Sell/actions/workflows/ci.yml/badge.svg)](https://github.com/ErlandssonA/Keep-or-Sell/actions/workflows/ci.yml)
 
 - **Keep**: a quest or hideout upgrade still needs it (which one, how many,
   found in raid or not), it is good ammo for its caliber, or it is worth
@@ -293,7 +294,14 @@ Where things live in `keep_or_sell/`:
 | `win32.py` | Hotkey, click-through overlay and DPI setup |
 | `update.py` | One-click updates from GitHub Releases |
 
-Run the tests with `python -m unittest discover -s tests`.
+Run the tests with `python -m unittest discover -s tests`, and lint with
+`ruff check .` and `ruff format --check .`. GitHub runs the same checks on
+every pull request, and `main` only takes changes through a pull request
+that passes them.
+
+To release, push a tag like `v1.2.3` on `main`. The release workflow tests,
+builds and self-tests the app (`KeepOrSell.exe --selftest`), then publishes
+it.
 
 ## Bugs and ideas
 

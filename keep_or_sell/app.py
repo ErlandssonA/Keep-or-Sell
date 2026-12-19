@@ -358,6 +358,29 @@ class App:
             self.status.set(args[0])
 
 
+def selftest() -> bool:
+    """True if the parts a build can leave out load: Tk, the assets and OCR.
+
+    The release workflow runs the built exe with --selftest. It never raises,
+    because the windowed exe would show an error dialog and hang the build.
+    """
+    try:
+        root = tk.Tk()
+        if WIN:
+            root.iconbitmap(default=str(ASSETS / "icon.ico"))
+        for name in ("icon.png", "check.png"):
+            tk.PhotoImage(master=root, file=ASSETS / name)
+        root.destroy()
+    except Exception:
+        log.exception("Self-test: Tk or the assets failed")
+        return False
+    if not vision.load_reader():
+        log.error("Self-test: text recognition failed")
+        return False
+    log.info("Self-test passed")
+    return True
+
+
 def main():
     logging.basicConfig(
         filename=storage.data_dir() / "log.txt",
@@ -367,6 +390,8 @@ def main():
     if sys.argv[1:2] == ["--apply-update"]:  # this is the new exe, see update.py
         update.apply(int(sys.argv[2]), Path(sys.argv[3]))
         return
+    if sys.argv[1:] == ["--selftest"]:
+        sys.exit(0 if selftest() else 1)
     update.cleanup()
     setup_process()
     root = tk.Tk()

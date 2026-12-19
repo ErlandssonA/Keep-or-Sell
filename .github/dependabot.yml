@@ -1,0 +1,8 @@
+# Monthly pull requests that update the GitHub Actions the workflows use.
+# Python packages stay pinned by hand in build-constraints.txt.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
