@@ -50,6 +50,7 @@ class App:
         # the load to start when that is done: None, or its force argument
         self.reload: bool | None = None
         self.hotkey: Hotkey | None = None
+        self.hotkey_problem = ""  # why there is none
         self.last_scan = None  # (screenshot, detections, advice), for debug saves
 
         dev = __version__ == "dev"  # run from source, or a test build
@@ -69,7 +70,7 @@ class App:
             root, textvariable=self.status, style="Muted.TLabel", padding=(12, 0)
         )
         self.status_line.pack(fill="x")
-        # problems with the loaded data; shown until a load goes without them
+        # problems with the hotkey and the loaded data, until they are solved
         self.warning = ttk.Label(root, style="Warning.TLabel", padding=(12, 4, 12, 0))
         self.warning.bind(
             "<Configure>", lambda e: self.warning.configure(wraplength=e.width - 24)
@@ -78,6 +79,7 @@ class App:
         self.results = Results(root)
         self.overlay = Overlay(root)
 
+        self._warn([])
         self._start_hotkey()
         self._load(force=False)
         root.after(POLL_MS, self._poll)
@@ -122,9 +124,12 @@ class App:
         self.events.put(("status", message))
 
     def _warn(self, warnings: list[str]):
-        """Show these warnings, one per line, instead of the current ones."""
-        self.warning.configure(text="\n".join(warnings))
-        if warnings:
+        """Show these warnings about the loaded data instead of the current
+        ones, one per line. A problem with the hotkey stays above them."""
+        self.shown_warnings = warnings
+        lines = [w for w in (self.hotkey_problem, *warnings) if w]
+        self.warning.configure(text="\n".join(lines))
+        if lines:
             self.warning.pack(fill="x", after=self.status_line)
         else:
             self.warning.pack_forget()
@@ -140,7 +145,8 @@ class App:
         old = dict(self.settings)
         self.settings.update(changes)
         storage.save_settings(self.settings)
-        if old["hotkey"] != self.settings["hotkey"]:
+        # without one, try again: the other app may have let go of the key
+        if old["hotkey"] != self.settings["hotkey"] or not self.hotkey:
             self._start_hotkey()
         if self.busy:
             reload = self._outdated(old)  # what is running used the old settings
@@ -160,19 +166,26 @@ class App:
     def _start_hotkey(self):
         if self.hotkey:
             self.hotkey.stop()
+            self.hotkey.join(2)  # frees the key, which the new one may be too
             self.hotkey = None
         key = self.settings["hotkey"]
+        self.hotkey_problem = ""
         try:
             hotkey = Hotkey(key, lambda: self.events.put(("hotkey",)))
         except ValueError as e:
-            self.status.set(f"Hotkey: {e}")
-            return
-        hotkey.start()
-        hotkey.ready.wait(2)
-        if hotkey.failed:
-            self.status.set(f"Hotkey {key} is used by another app. Pick another.")
+            self.hotkey_problem = (
+                f"The hotkey {key} does not work: {e}. Pick another and save."
+            )
         else:
-            self.hotkey = hotkey
+            hotkey.start()
+            hotkey.ready.wait(2)
+            if hotkey.failed:
+                self.hotkey_problem = (
+                    f"Hotkey {key} is used by another app. Pick another and save."
+                )
+            else:
+                self.hotkey = hotkey
+        self._warn(self.shown_warnings)
 
     # loading ------------------------------------------------------------
 

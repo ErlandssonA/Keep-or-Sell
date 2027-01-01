@@ -61,6 +61,7 @@ class Races(unittest.TestCase):
         a.settings = dict(DEFAULTS)
         a.game = a.progress = a.advisor = a.source = a.index = a.reload = None
         a.busy = False
+        a.hotkey, a.hotkey_problem = mock.Mock(), ""
         a.status, a.form, a.overlay = mock.Mock(), mock.Mock(), mock.Mock()
         a._show_scan = mock.Mock()
         self.warnings = []
@@ -281,6 +282,60 @@ class Races(unittest.TestCase):
         self.assertIn("Ready.", self.status())
         self.assertIn("counts as open", self.warnings[0])
         self.assertNotIn("secret", "".join([*logs.output, *self.warnings]))
+
+    def test_hotkey_warning_stays_next_to_the_load_warnings_until_solved(self):
+        a = self.app
+        del a._warn  # the real one
+        a.warning, a.status_line, a.shown_warnings = mock.Mock(), None, []
+        taken = {"F8", "F9"}
+
+        def hotkey(key, on_press):
+            if key == "F99":
+                raise ValueError("unknown key: F99")
+            return mock.Mock(failed=key in taken)
+
+        def shown():
+            text = a.warning.configure.call_args.kwargs["text"]
+            last = a.warning.method_calls[-1][0]
+            self.assertEqual(last, "pack" if text else "pack_forget")
+            return text.split("\n") if text else []
+
+        def shows(*starts):
+            lines = shown()
+            self.assertEqual(len(lines), len(starts), lines)
+            for line, start in zip(lines, starts):
+                self.assertTrue(line.startswith(start), line)
+
+        with mock.patch.object(app_module, "Hotkey", hotkey):
+            a._start_hotkey()
+            shows("Hotkey F8 is used")
+            self.game_warning = "no list"
+            self.ready()
+            shows("Hotkey F8 is used", "no list")
+            self.save(player_level=20)
+            self.assertEqual(self.status(), "Settings saved.")
+            shows("Hotkey F8 is used", "no list")
+            self.save(hotkey="F99")
+            shows("The hotkey F99 does not work", "no list")
+            self.save(hotkey="F9")
+            shows("Hotkey F9 is used", "no list")
+            self.game_warning = ""
+            self.save(mode="pve")
+            shows("Hotkey F9 is used")  # the old mode's warning is gone
+            self.settle()
+            shows("Hotkey F9 is used")
+            taken.clear()
+            self.save()  # the same key, free by now
+            shows()
+            self.game_warning = "no list"
+            a._load(force=True)
+            self.settle()
+            shows("no list")
+            taken.add("F7")
+            self.save(hotkey="F7")
+            shows("Hotkey F7 is used", "no list")
+            self.save(hotkey="F6")
+            shows("no list")
 
 
 if __name__ == "__main__":
