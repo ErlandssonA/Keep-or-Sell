@@ -26,6 +26,7 @@ NAME_BOX = (1, 1, S, 16)  # (x0, y0, x1, y1) within a cell: the top label row
 COUNT_BOX = (S - 30, S - 14, S - 1, S - 1)  # bottom right: the stack size
 SAME_LABEL = 8  # pixels two cells can be apart to show the same label
 SAME_NAME = 0.5  # misread names were 0.6 alike or more, wrong items below 0.45
+ENOUGH_TEXTS = 8  # with fewer, all cells are read to tell which screen it is
 STACK_CONFIDENCE = 0.9  # a wrong stack size is worse than none
 # The recognizer pads strips to these widths: less than its default of 320 reads
 # faster and no worse, but some room after the text helps it.
@@ -50,32 +51,41 @@ def norm_name(s: str) -> str:
     return re.sub(r"[^0-9A-Z]", "", s.upper()).translate(_LOOKALIKES)
 
 
+def _save_cpu(recognizer):
+    """Limit the recognizer's threads, and stop them from spinning: keeping the
+    CPU busy while they wait, which is slow next to a game. rapidocr has no
+    setting for that."""
+    from onnxruntime import InferenceSession
+
+    session = recognizer.session.session
+    options = session.get_session_options()
+    options.intra_op_num_threads = THREADS
+    options.add_session_config_entry("session.intra_op.allow_spinning", "0")
+    recognizer.session.session = InferenceSession(
+        session._model_path, options, providers=session.get_providers()
+    )
+
+
 def load_reader():
     """The text recognizer, loaded once; False if OCR can not run here."""
     global _recognizer
     with _lock:
         if _recognizer is None:
             try:
-                from onnxruntime import InferenceSession
                 from rapidocr import RapidOCR
 
                 # shortcut: a private loader, to batch-recognize strips without
                 # text detection; rapidocr is pinned <4, recheck on upgrade
                 engine = RapidOCR(params={"Global.log_level": "warning"})
-                recognizer = engine._load_rec_model()
-                # rapidocr has no setting for spinning: threads that keep the
-                # CPU busy while they wait, which is slow next to a game
-                session = recognizer.session.session
-                options = session.get_session_options()
-                options.intra_op_num_threads = THREADS
-                options.add_session_config_entry("session.intra_op.allow_spinning", "0")
-                recognizer.session.session = InferenceSession(
-                    session._model_path, options, providers=session.get_providers()
-                )
-                _recognizer = recognizer
+                _recognizer = engine._load_rec_model()
             except Exception:
                 log.exception("Text recognition unavailable; matching icons only")
                 _recognizer = False
+            else:
+                try:
+                    _save_cpu(_recognizer)
+                except Exception:
+                    log.exception("Text recognition will use more CPU than needed")
     return _recognizer
 
 
@@ -148,7 +158,10 @@ def read_labels(
                 break
     top = [[known.get((r, c), "") for c in range(len(cols))] for r in range(len(rows))]
     everything = set(np.ndindex(len(rows), len(cols)))
-    for cells in (outlined - known.keys(), everything - outlined):
+    for cells, enough in (
+        (outlined - known.keys(), ENOUGH_TEXTS),
+        (everything - outlined, 0),
+    ):
         more = read_cells(screen, cols, rows, scale, NAME_BOX, cells)
         top = [[a or b for a, b in zip(*pair)] for pair in zip(top, more)]
         prices = [
@@ -156,7 +169,7 @@ def read_labels(
         ]
         n_texts = sum(bool(t) for row in top for t in row)
         n_prices = sum(bool(p) for row in prices for p in row)
-        if seen or n_prices * 2 < n_texts:
+        if seen or (n_texts >= enough and n_prices * 2 < n_texts):
             seen |= {(cols[c][0], rows[r][0]): top[r][c] for r, c in cells}
             return [[norm_name(t) for t in row] for row in top], None, None
     names = [[""] * len(cols) for _ in rows]

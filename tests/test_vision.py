@@ -313,6 +313,7 @@ class Reads(unittest.TestCase):
             )
         return names, prices, read
 
+    @mock.patch.object(text_module, "ENOUGH_TEXTS", 1)
     def test_the_same_label_is_read_once(self):
         seen = {}
         texts = [["GPU", ""], ["Bolts", "inner"]]
@@ -346,6 +347,23 @@ class Reads(unittest.TestCase):
         self.assertEqual(names, [["", ""], ["", ""]])
         self.assertEqual(read, [{(0, 0)}, {(0, 1), (1, 0), (1, 1)}])
         self.assertEqual(seen, {})
+
+    def test_one_text_does_not_hide_the_prices_of_a_sell_screen(self):
+        texts = [["D105K", "5760"], ["2400", ""]]  # 100K and up don't read as a price
+        _, prices, _ = self.read(texts, 0, 0, [(0, 0)], {})
+        self.assertEqual(prices, [[0, 5760], [2400, 0]])
+
+    def test_text_is_still_read_if_its_threads_can_not_be_limited(self):
+        recognizer = mock.Mock()
+        rapidocr = mock.Mock()
+        rapidocr.RapidOCR.return_value._load_rec_model.return_value = recognizer
+        with (
+            mock.patch.dict("sys.modules", rapidocr=rapidocr),
+            mock.patch.object(text_module, "_recognizer", None),
+            mock.patch.object(text_module, "_save_cpu", side_effect=AttributeError),
+            self.assertLogs(text_module.log),
+        ):
+            self.assertIs(text_module.load_reader(), recognizer)
 
     def test_a_read_name_needs_no_icon_matching(self):
         with tempfile.TemporaryDirectory() as folder:
