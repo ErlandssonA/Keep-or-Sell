@@ -22,6 +22,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 TASKS = "https://json.tarkov.dev/{}/tasks"
+# PvP Seasonal is left out: it can vanish, which would stop the whole list. All of
+# its 33 removed quests are in the other modes too (January 2027).
 MODES = ("regular", "pve")
 WIKI = "https://escapefromtarkov.fandom.com"
 TEMPLATE = "Template:Historical content"

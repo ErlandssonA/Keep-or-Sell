@@ -6,10 +6,11 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+from PIL import Image, ImageDraw, ImageFont
 
 from keep_or_sell import vision
 from keep_or_sell.vision import S
-from keep_or_sell.vision.text import items_named
+from keep_or_sell.vision.text import items_named, read_stacks
 
 ICONS = {"a": (1, 1), "b": (1, 1), "c": (2, 1), "d": (1, 2), "e": (2, 2)}
 # (item, col, row, rotated)
@@ -127,6 +128,106 @@ class Scan(unittest.TestCase):
         self.assertEqual(vision.scale_for(1920, 1080), 1)
         self.assertAlmostEqual(vision.scale_for(2560, 1440), 4 / 3)
         self.assertEqual(vision.scale_for(3440, 1440), 4 / 3)  # ultrawide: height wins
+
+
+# (item, text on its top row, text at the bottom right, found in raid, stack size)
+STASH = [
+    ("PS", "PS", "60", False, 60),
+    ("PS", "PS", "7", True, 7),
+    ("PS", "PS", "", True, 1),
+    ("PS", "PS", "80", False, 1),  # more than fit in a stack: a wrong read
+    ("PS", "PS", "45", False, 45),
+    ("GPCOIN", "GPcoin", "250", False, 250),
+    ("MAG", "MAG", "30", False, 1),  # rounds in a magazine
+    ("MEDKIT", "Medkit", "45/45", False, 1),  # uses left
+    ("ROUBLES", "Roubles", "500", False, 1),  # might be the end of 250500
+]
+SELL = [
+    ("PS", "5760", "60", False, 60),
+    ("PS", "96", "", False, 1),
+    ("MAG", "2400", "30", False, 1),
+]
+
+
+class Stacks(unittest.TestCase):
+    """Stack sizes, drawn on the items at the sizes the game has them."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        most = {"PS": 60, "GPCOIN": 500, "MAG": 1, "MEDKIT": 1, "ROUBLES": 1_000_000}
+        prices = {"PS": 96, "MAG": 2400}
+        self.items, self.icons = {}, {}
+        for n, (k, size) in enumerate(most.items()):
+            self.icons[k] = make_icon(n + 20, 1, 1)
+            self.icons[k][45:, 30:] = 0  # rounds lie diagonally, off the number
+            cv2.imwrite(f"{folder.name}/{k}.png", self.icons[k])
+            self.items[k] = {"types": [], "shortName": k, "stackMaxSize": size}
+            if k in prices:
+                self.items[k]["sellToTrader"] = [{"priceRUB": prices[k]}]
+        self.index = vision.IconIndex(Path(folder.name), self.items)
+
+    def draw(self, cells, scale):
+        """A grid of 10 x 2 cells at scale, holding the items of cells."""
+        empty = np.zeros((S + 1, S + 1, 4), np.uint8)
+        img = np.full((2 * S + 41, 10 * S + 41, 3), 12, np.uint8)
+        check = Path(vision.__file__).parents[1] / "assets" / "check.png"
+        check = cv2.imread(str(check), cv2.IMREAD_GRAYSCALE)
+        for n in range(20):
+            x, y = 20 + n % 10 * S, 20 + n // 10 * S
+            k, _, number, fir, _ = cells[n] if n < len(cells) else (None,) * 5
+            tile = vision.compose_icon(self.icons.get(k, empty), "blue" if k else "")
+            if fir:  # the mark moves up for a stack size
+                h, w = check.shape
+                bottom = S - (16 if number else 2)
+                tile[bottom - h : bottom, S - 2 - w : S - 2] = check[..., None]
+            img[y : y + S + 1, x : x + S + 1] = tile
+        img = cv2.resize(img, None, fx=scale, fy=scale, interpolation=cv2.INTER_LINEAR)
+        picture = Image.fromarray(img)
+        pen = ImageDraw.Draw(picture)
+        pen.fontmode = "L"
+        style = {
+            "font": ImageFont.load_default(round(12 * scale)),
+            "fill": (225, 225, 225),
+            "stroke_width": round(scale),
+            "stroke_fill": (0, 0, 0),
+        }
+        for n, (_, top, number, _, _) in enumerate(cells):
+            x, y = 20 + (n % 10 + 1) * S - 3, 20 + n // 10 * S
+            pen.text((x * scale, (y + 2) * scale), top, anchor="rt", **style)
+            bottom = (x * scale, (y + S - 2) * scale)
+            pen.text(bottom, number, anchor="rb", **style)
+        return np.array(picture)
+
+    def test_only_certain_stack_sizes_count_on_every_screen(self):
+        for name, cells in (("stash", STASH), ("sell", SELL)):
+            for scale in (1, 4 / 3, 2):
+                with self.subTest(name, scale=scale):
+                    dets = vision.scan(self.draw(cells, scale), self.index, scale)
+                    dets.sort(key=lambda d: d.x)
+                    self.assertEqual(
+                        [(d.item_id, d.count) for d in dets],
+                        [(k, count) for k, *_, count in cells],
+                    )
+                    if name == "stash":
+                        marks = [fir for *_, fir, _ in cells[:3]]
+                        self.assertEqual([d.fir for d in dets[:3]], marks)
+
+    def test_the_games_own_digits(self):
+        """From the screenshot in the README, where labels hide some numbers."""
+        sizes = {
+            0: {0: 21, 1: 40, 3: 49, 4: 80, 5: 77, 6: 80, 7: 80, 8: 61},
+            1: {2: 45, 3: 10, 6: 40, 7: 20, 8: 50, 9: 30},
+        }
+        img = cv2.imread(str(Path(__file__).parents[1] / "docs" / "overlay.png"))
+        scale = 4 / 3
+        cols, rows = grid(65 / scale, 53 / scale, 10, 2)
+        for r, c in np.ndindex(2, 10):  # paint over the labels' dark plates
+            x, y = 65 + 84 * c, 53 + 84 * r
+            beside = img[y + 60 : y + 83, x + 61]
+            img[y + 60 : y + 83, x + 40 : x + 61] = np.median(beside, axis=0)
+        cells = {(r, c): n for r, row in sizes.items() for c, n in row.items()}
+        self.assertEqual(read_stacks(img, cols, rows, scale, cells), cells)
 
 
 def grid(x, y, cols, rows):

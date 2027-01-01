@@ -123,6 +123,12 @@ class IconIndex:
                 name = norm_name(items[item_id].get("shortName", ""))
                 if name:
                     self.by_name.setdefault(name, []).append((size, pos))
+        # item id -> the most of it in one cell; money has more digits than are read
+        self.max_stack = {
+            item_id: most
+            for item_id, item in items.items()
+            if 1 < (most := item.get("stackMaxSize") or 1) < 1000
+        }
         # icons cut from the player's own screenshots: size -> {item id: pos}
         self.learned: dict[Size, dict[str, int]] = {}
         self.set_prices(items)

@@ -34,6 +34,7 @@ class Progress(unittest.TestCase):
     def test_token_for_the_mode_is_used(self):
         self.assertEqual(self.fetch("PVP_secret"), (DATA, True))
         self.assertEqual(self.fetch("PVE_secret", "pve"), (DATA, True))
+        self.assertEqual(self.fetch("SZN_secret", "pvp-season"), (DATA, True))
 
     def test_token_for_another_mode_is_never_sent(self):
         text, sent = self.fetch("PVE_secret")
@@ -43,9 +44,17 @@ class Progress(unittest.TestCase):
         text, sent = self.fetch("PVP_secret", "pve")
         self.assertIn("This is a PvP token, but the mode is PvE.", text)
         self.assertFalse(sent)
-        for mode in ("regular", "pve"):
+        for mode, name in (("regular", "PvP"), ("pve", "PvE")):
             text, sent = self.fetch("SZN_secret", mode)
-            self.assertIn("does not support", text)
+            self.assertIn(
+                f"This is a PvP Seasonal token, but the mode is {name}. Change the"
+                " mode to PvP Seasonal",
+                text,
+            )
+            self.assertFalse(sent)
+            token = "PVP_secret" if mode == "regular" else "PVE_secret"
+            text, sent = self.fetch(token, "pvp-season")
+            self.assertIn(f"This is a {name} token, but the mode is PvP Seas", text)
             self.assertFalse(sent)
 
     def test_server_decides_about_an_unknown_prefix(self):
@@ -61,7 +70,11 @@ class Progress(unittest.TestCase):
         self.assertEqual(self.fetch("secret", "pve", answer("pve")), (DATA, True))
         text, _ = self.fetch("secret", "pve", answer("pvp"))
         self.assertIn("This is a PvP token, but the mode is PvE.", text)
-        for other in ("seasonal", ["pve"]):
+        seasonal = answer("seasonal")
+        self.assertEqual(self.fetch("secret", "pvp-season", seasonal), (DATA, True))
+        text, _ = self.fetch("secret", "pve", seasonal)
+        self.assertIn("This is a PvP Seasonal token, but the mode is PvE.", text)
+        for other in ("arena", ["pve"]):
             text, _ = self.fetch("secret", "pve", answer(other))
             self.assertIn("does not support", text)
 

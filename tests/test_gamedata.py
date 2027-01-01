@@ -1,4 +1,4 @@
-"""Leaving out removed quests, and every way the list of them can fail."""
+"""Leaving out removed quests, PvP Seasonal prices, and how both can fail."""
 
 import json
 import os
@@ -11,7 +11,7 @@ from unittest import mock
 import requests
 
 from keep_or_sell import gamedata, net
-from keep_or_sell.advisor import collect_needs
+from keep_or_sell.advisor import Advisor, collect_needs, flea_fee
 
 TASKS = {
     f"t{n}": {
@@ -147,6 +147,117 @@ class RemovedQuests(unittest.TestCase):
             self.assertLogs(gamedata.log),
         ):
             self.load(set(), True)
+
+
+def season_data():
+    """What tarkov.dev sends for PvP Seasonal, by endpoint."""
+    items = {
+        # the items endpoint gives the euros as if they were roubles
+        "scope": {"basePrice": 20000, "lastLowPrice": 200, "avg24hPrice": 210},
+        "unlisted": {"basePrice": 20000, "lastLowPrice": 90000, "avg24hPrice": 9},
+        "euro": {"basePrice": 128},
+        "dollar": {"basePrice": 123},
+    }
+    for item_id, item in items.items():
+        item |= {"id": item_id, "name": item_id, "shortName": item_id, "types": []}
+        item["sellToTrader"] = [{"trader": "t", "priceRUB": 9000}]
+    rates = {"sellOfferFeeRate": 0.07, "sellRequirementFeeRate": 0.07}
+    flea = {"allowedCurrencies": ["EUR"], "minPlayerLevel": 1, **rates}
+    offers = {
+        "EUR": {"lastLowPrice": 200, "avg24hPrice": 210},
+        "USD": {"lastLowPrice": 1, "avg24hPrice": 1},  # not allowed on this flea
+    }
+    return {
+        "items": {"items": items, "fleaMarket": flea},
+        "traders": {"t": {"name": "t", "normalizedName": "t"}},
+        "tasks": {"tasks": TASKS},
+        "hideout": {"s": {"name": "s", "levels": []}},
+        "prices": {
+            "currencies": {"EUR": "euro", "USD": "dollar"},
+            "prices": {"scope": offers},
+        },
+    }
+
+
+class Season(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.data = season_data()  # an exception or whole answer is sent as it is
+
+        def get_json(url, **_):
+            if url == gamedata.QUESTS:
+                return GOOD
+            self.assertIn("/pvp-season/", url)  # never the prices of another mode
+            name = url.rsplit("/", 1)[1]
+            data = self.data.get(name, {"some": "text"})
+            if isinstance(data, Exception):
+                raise data
+            return {"data": data}
+
+        for patch in (
+            mock.patch.object(gamedata, "data_dir", return_value=Path(folder.name)),
+            mock.patch.object(gamedata, "get_json", get_json),
+            mock.patch.object(net, "get_json", get_json),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def load(self):
+        return gamedata.GameData("pvp-season", force=True)
+
+    def test_flea_prices_are_euros_in_roubles_or_none(self):
+        game = self.load()
+        scope, unlisted = game.items["scope"], game.items["unlisted"]
+        self.assertEqual((scope["lastLowPrice"], scope["avg24hPrice"]), (25600, 26880))
+        self.assertEqual(
+            (unlisted["lastLowPrice"], unlisted["avg24hPrice"]), (None,) * 2
+        )
+        self.assertNotIn("t0", game.tasks)  # removed quests are left out here too
+        self.assertEqual(game.warning, gamedata.FEW_SEASON_PRICES)  # 1 of 4 items
+        for name in ("unlisted", "euro"):
+            self.data["prices"]["prices"][name] = {"EUR": {"lastLowPrice": 1}}
+        self.assertEqual(self.load().warning, "")
+
+    def test_advice_uses_the_seasons_fee_and_flea_level(self):
+        advisor = Advisor(self.load(), None, {"player_level": 1})
+        scope, unlisted = advisor.advise([("scope", None), ("unlisted", None)])
+        net_price = 25600 - flea_fee(25600, 20000, 0.07, 0.07)
+        self.assertEqual((scope.action, scope.price), ("FLEA", net_price))
+        self.assertEqual((unlisted.action, unlisted.price), ("TRADER", 9000))
+
+    def test_no_exchange_rate_stops_the_load(self):
+        for currencies in ({}, {"EUR": "gone"}, {"EUR": "scope"}):
+            with self.subTest(currencies):
+                self.data["prices"]["currencies"] = currencies
+                self.data["items"]["items"]["scope"]["basePrice"] = 0
+                with self.assertRaisesRegex(ValueError, "exchange rate"):
+                    self.load()
+
+    def test_season_that_is_over_says_so_and_old_copies_are_not_used(self):
+        self.load()
+        gone = requests.Response()
+        gone.status_code = 404
+        good = self.data
+        for name, empty in {
+            "items": {"items": {}, "fleaMarket": {}},
+            "prices": {"prices": {}, "currencies": {}},
+            "tasks": {"tasks": {}},
+            "hideout": {},
+        }.items():
+            for answer in (requests.HTTPError(response=gone), empty):
+                with self.subTest(name, answer=answer):
+                    self.data = {**good, name: answer}
+                    with (
+                        mock.patch.object(gamedata, "TASKS_TTL", 0),
+                        self.assertRaisesRegex(gamedata.NoSeason, "Pick another mode"),
+                    ):
+                        self.load()
+
+    def test_prices_that_fail_without_a_copy_stop_the_load(self):
+        self.data["prices"] = requests.ConnectionError("offline")
+        with self.assertRaises(requests.ConnectionError):
+            self.load()
 
 
 if __name__ == "__main__":

@@ -225,6 +225,9 @@ class App:
             adv = advisor.Advisor(game, progress, s)
             warnings = [w for w in (game.warning, problem) if w]
             self.events.put(("loaded", force, s, game, progress, adv, warnings))
+        except gamedata.NoSeason as e:
+            log.warning("%s", e)
+            self.events.put(("no_season", str(e)))
         except Exception as e:
             log.exception("Loading failed")
             self.events.put(("error", f"Loading failed: {e}"))
@@ -324,7 +327,9 @@ class App:
             dets = [
                 d for d in vision.scan(shot, self.index) if d.item_id in adv.game.items
             ]
-            advice = adv.advise([(d.item_id, d.fir) for d in dets])
+            advice = adv.advise(
+                [(d.item_id, d.fir) for d in dets], [d.count for d in dets]
+            )
             self._learn(shot, dets)
             seconds = time.time() - started
             self.events.put(("scanned", s, shot, corner, dets, advice, seconds))
@@ -452,6 +457,11 @@ class App:
         elif kind == "error":
             self.busy = False
             self.status.set(args[0])
+        elif kind == "no_season":
+            self.busy = False
+            self.source = None  # no scans with prices from a season that is over
+            self._warn([args[0]])
+            self.status.set("PvP Seasonal could not be loaded.")
         elif kind == "index":
             self.index = args[0]
         elif kind == "loaded":

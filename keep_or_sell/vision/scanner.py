@@ -34,7 +34,7 @@ from .matcher import (
     similarity,
     turned,
 )
-from .text import items_named, read_labels
+from .text import items_named, read_labels, read_stacks
 
 MAX_SLOTS = 6  # largest item side tried; bigger items are rare loot
 VERIFY = 6  # candidates per source that get a full template match
@@ -65,6 +65,7 @@ class Detection:
     rotated: bool
     fir: bool | None = None  # found-in-raid checkmark; None if unsure
     by_name: bool = False  # identified by its name, not only its icon
+    count: int = 1  # stack size; 1 if it can't be read for certain
 
 
 @dataclass
@@ -159,6 +160,7 @@ def scan(
     found = []
     for cols, rows in stash_only(find_grids(img, masks)):
         grid = _Grid.read(screen, scale, cols, rows, masks, index)
+        stacks = {}  # items that stack, by their bottom right cell
         for r in range(len(rows)):
             for c in range(len(cols)):
                 if grid.taken[r, c]:
@@ -170,19 +172,24 @@ def scan(
                 grid.taken[r : r + cand.hs, c : c + cand.ws] = True
                 x, y = cols[c][0], rows[r][0]
                 w, h = cand.ws * S + 1, cand.hs * S + 1
-                found.append(
-                    Detection(
-                        index.ids[cand.size][cand.pos],
-                        round(x * scale),
-                        round(y * scale),
-                        round(w * scale),
-                        round(h * scale),
-                        score,
-                        cand.rotated,
-                        _found_in_raid(img, x, y, w, h),
-                        by_name,
-                    )
+                item = Detection(
+                    index.ids[cand.size][cand.pos],
+                    round(x * scale),
+                    round(y * scale),
+                    round(w * scale),
+                    round(h * scale),
+                    score,
+                    cand.rotated,
+                    _found_in_raid(img, x, y, w, h),
+                    by_name,
                 )
+                found.append(item)
+                if item.item_id in index.max_stack:
+                    stacks[r + cand.hs - 1, c + cand.ws - 1] = item
+        # only these: a magazine's rounds or an item's uses look like a stack size
+        for cell, n in read_stacks(screen, cols, rows, scale, stacks).items():
+            if n <= index.max_stack[stacks[cell].item_id]:
+                stacks[cell].count = n
     return _dedupe(found)
 
 

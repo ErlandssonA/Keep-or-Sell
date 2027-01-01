@@ -151,6 +151,32 @@ class Table(WindowTest):
         self.assertEqual(self.column("needs"), ["1x Grenadier", "Good ammo"])
         self.assertEqual(self.column("qty"), ["1", "2"])
 
+    def test_stacks_count_every_unit(self):
+        def stack(n, action, **more):
+            return advice(
+                "PS", action, 90 * n, per_slot=90 * n, count=n, where="Prapor", **more
+            )
+
+        need = [Need("Ammo run", 40, False, "quest")]
+        self.results.show(
+            [
+                stack(60, Action.TRADER),
+                stack(20, Action.TRADER),
+                stack(60, Action.KEEP, needs=need, spare=20),
+            ]
+        )
+        for col, expected in {
+            "qty": ["60", "80"],
+            "each": ["90", "90"],
+            "total": ["5 400", "7 200"],
+            "slot": ["5 400", "3 600"],
+            "needs": ["40x Ammo run (20 to spare)", ""],
+        }.items():
+            with self.subTest(col):
+                self.assertEqual(self.column(col), expected)
+        self.assertIn("Sell 2 for 7 200 ₽", self.results.totals.get())
+        self.assertIn("Prapor 7 200", self.results.totals.get())
+
 
 class Labels(WindowTest):
     def setUp(self):

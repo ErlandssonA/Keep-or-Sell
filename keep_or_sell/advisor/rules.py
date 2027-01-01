@@ -65,6 +65,7 @@ class Advisor:
     def price(self, item: dict) -> tuple[str, int, int, int]:
         """(best trader, its price, flea price after fee, level the flea needs).
 
+        Prices are for one unit; the fee grows evenly with the size of a stack.
         The flea price is given even while the player's level is too low,
         so the advice can weigh waiting for it.
         """
@@ -82,11 +83,15 @@ class Advisor:
         level = max(self.flea_level, item.get("minLevelForFlea") or 0)
         return trader, trader_price, flea_net, level
 
-    def advise(self, scanned: list[tuple[str, bool | None]]) -> list[Advice]:
+    def advise(
+        self, scanned: list[tuple[str, bool | None]], counts: list[int] | None = None
+    ) -> list[Advice]:
         """Advice per scanned (item id, found in raid), in scan order.
 
-        Each copy uses up one unit of an open need, so the third copy of an
-        item a quest needs twice is free to sell. A copy that is surely not
+        counts has the stack sizes, 1 each if None. A stack is sold as a whole,
+        so its full value decides. Each unit uses up one unit of an open need,
+        so the third copy of an item a quest needs twice is free to sell. A
+        stack that is only partly needed is kept. A copy that is surely not
         found in raid only fills needs that don't ask for found in raid, and
         one that may be is used after those that surely are.
         """
@@ -101,7 +106,9 @@ class Advisor:
         for n in sorted(range(len(scanned)), key=lambda n: scanned[n][1] is None):
             item_id, fir = scanned[n]
             item = self.game.items[item_id]
+            count = counts[n] if counts else 1
             trader, trader_price, flea_net, flea_level = self.price(item)
+            trader_price, flea_net = trader_price * count, flea_net * count
             usable_flea = flea_net if self.level >= flea_level else 0
             best = max(trader_price, usable_flea)
             a = Advice(
@@ -116,20 +123,22 @@ class Advisor:
                 flea_net=usable_flea,
                 needs=self.needs.get(item_id, []),
                 fir=fir,
+                count=count,
             )
             r = round_of(self.ammo, item)
             if r:
                 a.pen, a.ammo_rank = r.pen, r.rank_text
 
+            for_fir = min(count, left_fir[item_id]) if fir is not False else 0
+            for_any = min(count - for_fir, left_any[item_id])
             if item_id in MONEY:
                 a.action = Action.MONEY
-            elif fir is not False and left_fir[item_id] > 0:
-                left_fir[item_id] -= 1
+            elif for_fir or for_any:
+                left_fir[item_id] -= for_fir
+                left_any[item_id] -= for_any
                 a.action, a.where = Action.KEEP, need_summary(a.needs)
-                a.requires_fir = True
-            elif left_any[item_id] > 0:
-                left_any[item_id] -= 1
-                a.action, a.where = Action.KEEP, need_summary(a.needs)
+                a.requires_fir = for_fir > 0
+                a.spare = count - for_fir - for_any
             elif r and worth_keeping(r, self.ammo_share):
                 a.action = Action.KEEP
                 a.needs = []  # other copies fill those

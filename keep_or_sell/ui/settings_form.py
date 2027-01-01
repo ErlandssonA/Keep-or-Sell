@@ -9,7 +9,7 @@ from .theme import CARD, LINE, TEXT
 
 # Keep ammo choices, as stored in the settings -> as shown (see advisor.ammo)
 AMMO_LABELS = {"best": "Best", "good": "Good", "most": "Most", "off": "Off"}
-MODE_LABELS = {"regular": "PvP", "pve": "PvE"}
+MODE_LABELS = {"regular": "PvP", "pve": "PvE", "pvp-season": "PvP Seasonal"}
 
 
 class SettingsForm(ttk.Frame):
@@ -38,13 +38,13 @@ class SettingsForm(ttk.Frame):
             return ttk.Spinbox(parent, from_=1, to=MAX_LEVEL, textvariable=var, width=4)
 
         self._field(
-            0, 0, "Mode", readonly_choice(self.mode, list(MODE_LABELS.values()), 5)
+            0, 0, "Mode", readonly_choice(self.mode, list(MODE_LABELS.values()), 12)
         )
         self._field(
             0,
             2,
             "TarkovTracker token",
-            ttk.Entry(self, textvariable=self.token, show="*", width=26),
+            ttk.Entry(self, textvariable=self.token, show="*", width=12),
         )
         self._field(0, 4, "Hotkey", ttk.Entry(self, textvariable=self.hotkey, width=10))
         self._field(1, 0, "Level", level_box(self.level))

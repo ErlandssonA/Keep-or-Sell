@@ -18,7 +18,7 @@ import numpy as np
 from .advisor import MAX_LEVEL
 
 DEFAULTS = {
-    "mode": "regular",  # "regular" (PvP) or "pve"
+    "mode": "regular",  # "regular" (PvP), "pve" or "pvp-season"
     "tracker_token": "",
     "hotkey": "F8",
     "player_level": 15,  # used when TarkovTracker gives no level
@@ -109,9 +109,10 @@ def save_debug_images(shot: np.ndarray, dets, advice) -> Path:
     marked = shot.copy()
     for d, a in zip(dets, advice):
         cv2.rectangle(marked, (d.x, d.y), (d.x + d.w, d.y + d.h), (0, 255, 0), 2)
+        stack = f" x{d.count}" if d.count > 1 else ""
         cv2.putText(
             marked,
-            f"{a.short} {d.score:.2f}",
+            f"{a.short}{stack} {d.score:.2f}",
             (d.x + 3, d.y + d.h - 6),
             cv2.FONT_HERSHEY_SIMPLEX,
             0.4,
