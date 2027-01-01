@@ -6,6 +6,7 @@ Threads only start when a test says so, and no window is opened.
 import queue
 import tempfile
 import unittest
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -70,7 +71,8 @@ class Races(unittest.TestCase):
         a.loading = a.scanning = a.updating = False
         a.loaded = None
         a.hotkey, a.hotkey_problem = mock.Mock(), ""
-        a.status, a.form, a.overlay = mock.Mock(), mock.Mock(), mock.Mock()
+        a.status, a.form = mock.Mock(), mock.Mock()
+        a.overlay = mock.Mock(visible=False, hidden_at=0)
         a.memory, a.remembered = app_module.Memory(), mock.Mock()
         a.memory_bar = mock.Mock()
         a._show_scan = mock.Mock()
@@ -310,6 +312,68 @@ class Races(unittest.TestCase):
                 self.app._show_scan.assert_not_called()
                 self.assertEqual(self.app.game.mode, "pve")
                 self.assertIn("Ready", self.status())
+
+    def test_scanning_sign_is_up_from_the_screenshot_to_the_result(self):
+        self.ready()
+        a = self.app
+        sign = a.overlay.show_scanning
+        sign.side_effect = lambda *_: setattr(a.overlay, "visible", True)
+
+        def start():
+            a.overlay.reset_mock()
+            a.overlay.visible = False
+            grab, *args = self.start_scan()
+            sign.assert_not_called()  # it would be in the screenshot
+            grab(*args)
+            sign.assert_called_once_with(1920, 1080, (-1920, 60))
+            a.overlay.reset_mock()
+            a.on_hotkey()  # neither hides the sign nor starts another scan
+            self.assertEqual((a.overlay.mock_calls, len(self.threads)), ([], 1))
+
+        start()
+        self.settle()
+        a._show_scan.assert_called_once()
+        with (
+            mock.patch.object(app_module.vision, "scan", side_effect=OSError),
+            self.assertLogs(app_module.log),
+        ):
+            start()
+            self.settle()
+        a.overlay.hide.assert_called_once()
+        start()
+        self.save(mode="pve")
+        self.run_thread()
+        a.overlay.hide.assert_called_once()
+        a._show_scan.assert_called_once()
+
+    def test_labels_replace_the_sign_and_finding_nothing_removes_it(self):
+        self.ready()
+        a = self.app
+        a.results, a.index.learned = mock.Mock(), True
+        show = partial(App._show_scan, a, SHOT, (0, 0))
+        det, advice = SimpleNamespace(by_name=True), SimpleNamespace(action=None)
+        show([det], [advice], 1)
+        a.overlay.show.assert_called_once()
+        a.overlay.hide.assert_not_called()
+        self.assertIn("F8 hides the overlay", self.status())
+        a.overlay.reset_mock()
+        show([], [], 1)
+        a.overlay.hide.assert_called_once()
+        a.overlay.show.assert_not_called()
+        self.assertNotIn("hides the overlay", self.status())
+
+    def test_screenshot_only_waits_for_an_overlay_that_was_just_hidden(self):
+        self.ready()
+        a = self.app
+        for ago, wait in ((1000, 0), (0.1, 20), (0, 120)):
+            with (
+                self.subTest(ago),
+                mock.patch.object(app_module.time, "monotonic", return_value=5000),
+            ):
+                a.scanning = False
+                a.overlay.hidden_at = 5000 - ago
+                self.start_scan()
+                self.assertEqual(a.root.after.call_args.args[0], wait)
 
     def test_failed_scan_or_screenshot_still_runs_the_reload(self):
         for broken in (

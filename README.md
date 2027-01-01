@@ -92,8 +92,9 @@ first start.)
 
 ## Use
 
-1. Open your stash on the **Character** screen and press **F8**. After 1-3
-   seconds every recognized item gets a colored frame and a short label:
+1. Open your stash on the **Character** screen and press **F8**. "Scanning..."
+   shows at the top of the game at once. After 1-2 seconds every recognized item
+   gets a colored frame and a short label:
    - **amber**: keep, with the quest, hideout level, ammo rank or flea level
      that is the reason
    - **red**: keep, for a quest or hideout level that needs it found in raid
@@ -352,7 +353,7 @@ release number to offer updates; it sends nothing about you. There is no telemet
    containers opened on top of it. Gear, pockets and trader stock are ignored.
 4. Reads the short name in each cell's top strip with an offline text reader
    ([RapidOCR](https://github.com/RapidAI/RapidOCR)). A name marks an item's
-   top right cell.
+   top right cell, so cells without a line above and to the right are skipped.
 5. Items hide the grid lines inside them, so the missing lines give each
    item's size. Items whose name was read are compared by icon (template
    matching against tarkov.dev icons drawn the way the game draws them) to

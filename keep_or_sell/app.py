@@ -308,8 +308,11 @@ class App:
     # scanning -----------------------------------------------------------
 
     def on_hotkey(self):
-        """The hotkey toggles: scan, or hide the overlay if it is showing."""
-        if self.overlay.visible:
+        """The hotkey toggles: scan, or hide the overlay if it is showing.
+
+        During a scan it does neither: only the sign that says so is up.
+        """
+        if self.overlay.visible and not self.scanning:
             self.overlay.hide()
         else:
             self.scan()
@@ -330,7 +333,8 @@ class App:
         self.status.set("Scanning...")
         # what this scan uses, even if the user changes the settings meanwhile
         used = (self.advisor, dict(self.settings), self.memory)
-        self.root.after(OVERLAY_HIDE_MS, self._grab, *used)
+        hidden_ms = round((time.monotonic() - self.overlay.hidden_at) * 1000)
+        self.root.after(max(0, OVERLAY_HIDE_MS - hidden_ms), self._grab, *used)
 
     def _grab(self, adv: advisor.Advisor, s: dict, memory: Memory):
         try:
@@ -343,6 +347,8 @@ class App:
             return
         args = (shot, monitor[:2], adv, s, memory)
         threading.Thread(target=self._scan_worker, args=args, daemon=True).start()
+        h, w = shot.shape[:2]
+        self.overlay.show_scanning(w, h, monitor[:2])  # not before the screenshot
 
     def _scan_worker(
         self,
@@ -382,7 +388,10 @@ class App:
     def _show_scan(self, shot, corner, dets, advice, seconds):
         self.last_scan = (shot, dets, advice)
         h, w = shot.shape[:2]
-        self.overlay.show(w, h, dets, advice, corner)
+        if dets:
+            self.overlay.show(w, h, dets, advice, corner)
+        else:
+            self.overlay.hide()
         self.results.show(advice)
         self._show_memory()
         priced = sum(a.action != advisor.Action.NONE for a in advice)
@@ -394,9 +403,9 @@ class App:
                 " Tip: scan your stash once on the Character screen too, so the"
                 " app learns how your items look on trader screens."
             )
+        hides = f" {self.settings['hotkey']} hides the overlay." if dets else ""
         self.status.set(
-            f"Found {len(dets)} items ({priced} priced) in {seconds:.1f}s."
-            f" {self.settings['hotkey']} hides the overlay.{hint}"
+            f"Found {len(dets)} items ({priced} priced) in {seconds:.1f}s.{hides}{hint}"
         )
 
     def _clear_memory(self):
@@ -510,6 +519,7 @@ class App:
             self.loading = False
             self.status.set(args[0])
         elif kind == "scan_failed":
+            self.overlay.hide()
             self._end_scan()
             self.status.set(args[0])
         elif kind == "no_season":
@@ -532,6 +542,7 @@ class App:
             self._end_scan()
             s, *result = args
             if self._outdated(s):
+                self.overlay.hide()
                 self._load(bool(self.reload))
             else:
                 self._show_scan(*result)

@@ -24,11 +24,14 @@ if TYPE_CHECKING:
 MIN_CONFIDENCE = 0.8  # weaker reads are treated as no text at all
 NAME_BOX = (1, 1, S, 16)  # (x0, y0, x1, y1) within a cell: the top label row
 COUNT_BOX = (S - 30, S - 14, S - 1, S - 1)  # bottom right: the stack size
+SAME_LABEL = 8  # pixels two cells can be apart to show the same label
 SAME_NAME = 0.5  # misread names were 0.6 alike or more, wrong items below 0.45
 STACK_CONFIDENCE = 0.9  # a wrong stack size is worse than none
-# The recognizer pads strips to this width. Stack sizes are short: padded less
-# they read over twice as fast, and no worse.
-WIDTH, STACK_WIDTH = 320, 160
+# The recognizer pads strips to these widths: less than its default of 320 reads
+# faster and no worse, but some room after the text helps it.
+WIDTH, COUNT_WIDTH = 224, 160
+# More are hardly faster, and much slower while a game keeps the CPU busy.
+THREADS = 4
 _STACK = re.compile(r"[1-9][0-9]{0,2}")
 # A trader price such as "₽3840"; the ruble sign often reads as a letter.
 _PRICE = re.compile(r"\D{0,2}(\d{2,})")
@@ -53,12 +56,23 @@ def load_reader():
     with _lock:
         if _recognizer is None:
             try:
+                from onnxruntime import InferenceSession
                 from rapidocr import RapidOCR
 
                 # shortcut: a private loader, to batch-recognize strips without
                 # text detection; rapidocr is pinned <4, recheck on upgrade
                 engine = RapidOCR(params={"Global.log_level": "warning"})
-                _recognizer = engine._load_rec_model()
+                recognizer = engine._load_rec_model()
+                # rapidocr has no setting for spinning: threads that keep the
+                # CPU busy while they wait, which is slow next to a game
+                session = recognizer.session.session
+                options = session.get_session_options()
+                options.intra_op_num_threads = THREADS
+                options.add_session_config_entry("session.intra_op.allow_spinning", "0")
+                recognizer.session.session = InferenceSession(
+                    session._model_path, options, providers=session.get_providers()
+                )
+                _recognizer = recognizer
             except Exception:
                 log.exception("Text recognition unavailable; matching icons only")
                 _recognizer = False
@@ -110,23 +124,43 @@ def read_cells(
     return texts
 
 
-def read_labels(screen: np.ndarray, cols, rows, scale: float):
+def read_labels(
+    screen: np.ndarray, cols, rows, scale: float, outlined: set, seen: dict
+):
     """(names, prices, counts) per cell, each indexed [row][col].
 
     Which screen this is follows from the top labels: mostly prices means a
     trader's Sell screen, which has no names; otherwise prices and counts
     are None. A count is 1 where no stack size is printed.
+
+    outlined are the (row, col) cells that can hold an item's name. The others
+    are only read on a Sell screen, where outlines are too faint to rely on.
+    seen holds the names on this screenshot by cell corner, and gets the new
+    ones: grids are often found again a few pixels off, and need not be read
+    again then.
     """
-    top = read_cells(screen, cols, rows, scale, NAME_BOX)
-    prices = [
-        [int(m[1]) if (m := _PRICE.fullmatch(t)) else 0 for t in row] for row in top
-    ]
-    n_texts = sum(bool(t) for row in top for t in row)
-    n_prices = sum(bool(p) for row in prices for p in row)
-    if n_prices * 2 < n_texts:
-        return [[norm_name(t) for t in row] for row in top], None, None
+    known = {}
+    for r, c in outlined:
+        x, y = cols[c][0], rows[r][0]
+        for (x0, y0), text in seen.items():
+            if text and abs(x - x0) <= SAME_LABEL and abs(y - y0) <= SAME_LABEL:
+                known[r, c] = text
+                break
+    top = [[known.get((r, c), "") for c in range(len(cols))] for r in range(len(rows))]
+    everything = set(np.ndindex(len(rows), len(cols)))
+    for cells in (outlined - known.keys(), everything - outlined):
+        more = read_cells(screen, cols, rows, scale, NAME_BOX, cells)
+        top = [[a or b for a, b in zip(*pair)] for pair in zip(top, more)]
+        prices = [
+            [int(m[1]) if (m := _PRICE.fullmatch(t)) else 0 for t in row] for row in top
+        ]
+        n_texts = sum(bool(t) for row in top for t in row)
+        n_prices = sum(bool(p) for row in prices for p in row)
+        if seen or n_prices * 2 < n_texts:
+            seen |= {(cols[c][0], rows[r][0]): top[r][c] for r, c in cells}
+            return [[norm_name(t) for t in row] for row in top], None, None
     names = [[""] * len(cols) for _ in rows]
-    bottom = read_cells(screen, cols, rows, scale, COUNT_BOX)
+    bottom = read_cells(screen, cols, rows, scale, COUNT_BOX, width=COUNT_WIDTH)
     counts = [[int(t) if t.isdigit() and int(t) else 1 for t in row] for row in bottom]
     return names, prices, counts
 
@@ -134,7 +168,7 @@ def read_labels(screen: np.ndarray, cols, rows, scale: float):
 def read_stacks(screen: np.ndarray, cols, rows, scale: float, cells) -> dict:
     """Stack sizes by (row, col), for those of cells where one is certain."""
     texts = read_cells(
-        screen, cols, rows, scale, COUNT_BOX, cells, STACK_CONFIDENCE, STACK_WIDTH
+        screen, cols, rows, scale, COUNT_BOX, cells, STACK_CONFIDENCE, COUNT_WIDTH
     )
     return {(r, c): int(t) for r, c in cells if _STACK.fullmatch(t := texts[r][c])}
 
