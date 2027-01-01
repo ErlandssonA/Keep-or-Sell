@@ -50,8 +50,10 @@ STACK_SLACK = 1.5
 EDGE_DRAWN = 0.85  # a cell side at least this drawn is a grid line
 EDGE_MISSING = 0.15  # one at most this drawn is covered by an item
 
-# OpenCV releases the GIL in matchTemplate, so threads give real parallelism.
+# OpenCV releases the GIL in matchTemplate, so threads give real parallelism. Its
+# own threads only get in the way: a single match is too small to split up.
 _pool = ThreadPoolExecutor(4)
+cv2.setNumThreads(1)
 _checkmark = cv2.imread(
     str(Path(__file__).parents[1] / "assets" / "check.png"), cv2.IMREAD_GRAYSCALE
 )
@@ -91,11 +93,14 @@ class _Grid:
     taken: np.ndarray  # covered by an item already found
 
     @classmethod
-    def read(cls, screen, scale, cols, rows, masks, index: IconIndex) -> "_Grid":
-        names, prices, counts = read_labels(screen, cols, rows, scale)
+    def read(cls, screen, scale, cols, rows, masks, index: IconIndex, seen) -> "_Grid":
+        tops, lefts = cell_edges(*masks, cols, rows)
+        # a name's cell is the top right one of its item: fits needs both sides
+        corners = (tops[:-1] >= EDGE_MISSING) & (lefts[:, 1:] >= EDGE_MISSING)
+        outlined = set(zip(*np.nonzero(corners)))
+        names, prices, counts = read_labels(screen, cols, rows, scale, outlined, seen)
         labelled = np.array([[n in index.by_name for n in row] for row in names])
         priced = np.array(prices, bool) if prices else np.zeros_like(labelled)
-        tops, lefts = cell_edges(*masks, cols, rows)
         taken = np.zeros((len(rows), len(cols)), bool)
         return cls(
             cols, rows, names, prices, counts, labelled, priced, tops, lefts, taken
@@ -161,8 +166,9 @@ def scan(
     sizes = set(index.feats) | {(h, w) for w, h in index.feats}
     masks = line_masks(img)
     found = []
+    seen = {}  # names read so far, see read_labels
     for cols, rows in stash_only(find_grids(img, masks)):
-        grid = _Grid.read(screen, scale, cols, rows, masks, index)
+        grid = _Grid.read(screen, scale, cols, rows, masks, index, seen)
         stacks = {}  # items that stack, by their bottom right cell
         for r in range(len(rows)):
             for c in range(len(cols)):
@@ -200,26 +206,24 @@ def _identify(img, grid: _Grid, r, c, index, sizes, threshold):
     """(score, candidate, identified by name) for the item at (r, c), or None."""
     x, y = grid.cols[c][0], grid.rows[r][0]
     by_icon, by_name = _icon_and_name_candidates(img, grid, r, c, index, sizes)
-    price = grid.prices[r][c] if grid.prices else 0
-    by_price = _price_candidates(img, grid, r, c, price, index)
-    tried = list(
-        {cand for _, cand in sorted(by_icon, reverse=True)[:VERIFY]}
-        | by_name
-        | by_price
-    )
-    if not tried:
-        return None
-    scores = _pool.map(lambda cand: match_candidate(img, x, y, cand, index), tried)
-    scored = list(zip(scores, tried))
+
+    def scores(tried) -> list[tuple[float, Candidate]]:
+        found = _pool.map(lambda cand: match_candidate(img, x, y, cand, index), tried)
+        return list(zip(found, tried))
 
     def empty_score(cand: Candidate) -> float:
         return match(img, x, y, cand.ws, cand.hs, empty_cells(cand.ws, cand.hs), False)
 
-    named = [s for s in scored if s[1] in by_name]
+    named = scores(by_name)  # first, for the others are not needed if one fits
     if named and max(named)[0] >= NAME_MIN:
         score, cand = max(named)
         # a modded weapon can leave its name over a cell that looks empty
         return (score, cand, True) if score > empty_score(cand) else None
+
+    price = grid.prices[r][c] if grid.prices else 0
+    by_price = _price_candidates(img, grid, r, c, price, index)
+    best = {cand for _, cand in sorted(by_icon, reverse=True)[:VERIFY]}
+    scored = named + scores((best | by_price) - by_name)
 
     def wrong_name(cand: Candidate) -> bool:
         item_id = index.ids[cand.size][cand.pos]

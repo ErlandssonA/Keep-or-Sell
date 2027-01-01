@@ -11,9 +11,16 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from keep_or_sell import vision
-from keep_or_sell.vision import S
+from keep_or_sell.vision import S, scanner
 from keep_or_sell.vision import stash as stash_module
-from keep_or_sell.vision.text import items_named, other_name, read_stacks
+from keep_or_sell.vision import text as text_module
+from keep_or_sell.vision.text import (
+    NAME_BOX,
+    items_named,
+    other_name,
+    read_labels,
+    read_stacks,
+)
 
 ICONS = {"a": (1, 1), "b": (1, 1), "c": (2, 1), "d": (1, 2), "e": (2, 2)}
 # (item, col, row, rotated)
@@ -283,6 +290,85 @@ def grid(x, y, cols, rows):
         [(x + i * S, x + (i + 1) * S) for i in range(cols)],
         [(y + i * S, y + (i + 1) * S) for i in range(rows)],
     )
+
+
+class Reads(unittest.TestCase):
+    """Which cells are read: reading is the slowest part of a scan."""
+
+    def read(self, texts, x, y, outlined, seen):
+        """read_labels of a 2 x 2 grid at x, y, and the cells read for names."""
+        read = []
+
+        def read_cells(screen, cols, rows, scale, box, only=None, **_):
+            if box == NAME_BOX:
+                read.append(set(only))
+            return [
+                [texts[r][c] if only is None or (r, c) in only else "" for c in (0, 1)]
+                for r in (0, 1)
+            ]
+
+        with mock.patch.object(text_module, "read_cells", read_cells):
+            names, prices, _ = read_labels(
+                None, *grid(x, y, 2, 2), 1, set(outlined), seen
+            )
+        return names, prices, read
+
+    def test_the_same_label_is_read_once(self):
+        seen = {}
+        texts = [["GPU", ""], ["Bolts", "inner"]]
+        outlined = [(0, 0), (0, 1), (1, 0)]
+        names, prices, read = self.read(texts, 100, 50, outlined, seen)
+        self.assertEqual(names, [["GPU", ""], ["B01TS", ""]])
+        self.assertIsNone(prices)
+        self.assertEqual(read, [set(outlined)])
+        # the same grid found again, a row down and a few pixels off
+        cut = [["Bolls", "new"], ["", ""]]
+        names, _, read = self.read(cut, 101, 50 + S - 6, [(0, 0), (0, 1)], seen)
+        self.assertEqual((names[0], read), (["B01TS", "NEW"], [{(0, 1)}]))
+        # one that could not be read there is tried again
+        names, _, read = self.read(cut, 100, 50, [(0, 1)], {(100 + S, 50): ""})
+        self.assertEqual((names[0], read), (["", "NEW"], [{(0, 1)}]))
+        # a container over the stash, off by more, is read itself
+        names, _, read = self.read(texts, 100, 70, [(0, 0)], seen)
+        self.assertEqual((names[0], read), (["GPU", ""], [{(0, 0)}]))
+
+    def test_a_grid_without_text_next_to_names_is_no_sell_screen(self):
+        blank = [["", ""], ["", ""]]
+        _, prices, read = self.read(blank, 0, 0, [(0, 0)], {(500, 0): "GPU"})
+        self.assertIsNone(prices)
+        self.assertEqual(read, [{(0, 0)}])
+
+    def test_every_price_is_read_on_a_sell_screen(self):
+        texts = [["5760", "96"], ["2400", ""]]
+        seen = {}
+        names, prices, read = self.read(texts, 0, 0, [(0, 0)], seen)
+        self.assertEqual(prices, [[5760, 96], [2400, 0]])
+        self.assertEqual(names, [["", ""], ["", ""]])
+        self.assertEqual(read, [{(0, 0)}, {(0, 1), (1, 0), (1, 1)}])
+        self.assertEqual(seen, {})
+
+    def test_a_read_name_needs_no_icon_matching(self):
+        with tempfile.TemporaryDirectory() as folder:
+            img, items, _ = make_stash(Path(folder))
+            items["a"]["shortName"] = "Bolts"
+            index = vision.IconIndex(Path(folder), items)
+        names = [[""] * 10 for _ in range(6)]
+        names[0][0] = "B01TS"
+        labels = mock.patch.object(
+            scanner, "read_labels", lambda *_: (names, None, None)
+        )
+        stacks = mock.patch.object(scanner, "read_stacks", lambda *_: {})
+        tried = []
+
+        def matched(img, x, y, cand, index):
+            tried.append((x, y))
+            return match_candidate(img, x, y, cand, index)
+
+        match_candidate = scanner.match_candidate
+        with labels, stacks, mock.patch.object(scanner, "match_candidate", matched):
+            dets = vision.scan(img, index, 1)
+        self.assertEqual([d.item_id for d in dets if d.by_name], ["a"])
+        self.assertEqual(tried.count((40, 30)), 1)
 
 
 class WhereInTheStash(unittest.TestCase):

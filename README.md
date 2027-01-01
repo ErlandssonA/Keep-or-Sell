@@ -345,7 +345,7 @@ release number to offer updates; it sends nothing about you. There is no telemet
    containers opened on top of it. Gear, pockets and trader stock are ignored.
 4. Reads the short name in each cell's top strip with an offline text reader
    ([RapidOCR](https://github.com/RapidAI/RapidOCR)). A name marks an item's
-   top right cell.
+   top right cell, so cells without a line above and to the right are skipped.
 5. Items hide the grid lines inside them, so the missing lines give each
    item's size. Items whose name was read are compared by icon (template
    matching against tarkov.dev icons drawn the way the game draws them) to
