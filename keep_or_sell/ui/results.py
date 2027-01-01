@@ -32,9 +32,11 @@ class Results:
         self.reverse = False
         self.rows: list[str] = []  # the table's rows in the default order
         self.totals = tk.StringVar()
-        ttk.Label(
+        totals = ttk.Label(
             root, textvariable=self.totals, style="Total.TLabel", padding=(12, 8)
-        ).pack(fill="x")
+        )
+        totals.bind("<Configure>", lambda e: totals.configure(wraplength=e.width - 24))
+        totals.pack(fill="x")
         frame = ttk.Frame(root, padding=(12, 0, 12, 12))
         frame.pack(fill="both", expand=True)
         self.table = ttk.Treeview(
