@@ -2,12 +2,15 @@
 
 import tkinter as tk
 import unittest
+from types import SimpleNamespace
 from unittest import mock
 
 from keep_or_sell.advisor import Action, Advice, Need
+from keep_or_sell.storage import DEFAULTS
 from keep_or_sell.ui import theme
 from keep_or_sell.ui.overlay import Overlay
 from keep_or_sell.ui.results import Results
+from keep_or_sell.ui.settings_form import SettingsForm
 from keep_or_sell.vision import Detection
 
 
@@ -23,6 +26,41 @@ class WindowTest(unittest.TestCase):
             self.skipTest(f"no display: {e}")
         self.root.withdraw()
         self.addCleanup(self.root.destroy)
+
+
+def game(**traders):
+    """Game data in which each of these traders, by id, buys something."""
+    offers = [{"trader": tid, "priceRUB": 1} for tid in traders]
+    names = {**traders, "idle": "Buys nothing"}
+    items = {"x": {"sellToTrader": offers}, "y": {"sellToTrader": None}}
+    return SimpleNamespace(traders=names, items=items)
+
+
+class Traders(WindowTest):
+    def form(self, *excluded):
+        settings = {**DEFAULTS, "excluded_traders": list(excluded)}
+        return SettingsForm(self.root, settings, None)
+
+    def test_saved_exclusions_survive_until_and_after_the_game_data_loads(self):
+        form = self.form("Ref", "Gone")
+        self.assertEqual(form.values()["excluded_traders"], ["Gone", "Ref"])
+        form.set_traders(game(r="Ref", p="Prapor"))
+        self.assertEqual(form._listed(), ["Gone", "Prapor", "Ref"])
+        self.assertEqual(form.values()["excluded_traders"], ["Gone", "Ref"])
+
+    def test_choices_last_across_modes_and_refreshes(self):
+        form = self.form()
+        self.assertEqual(form.trader_button["text"], "Nobody excluded")
+        form.set_traders(game(r="Ref", p="Prapor"))
+        form.trader_menu.invoke(form._listed().index("Ref"))
+        self.assertEqual(form.trader_button["text"], "Ref")
+        form.set_traders(game(p="Prapor", s="Skier"))  # another mode
+        self.assertEqual(form._listed(), ["Prapor", "Ref", "Skier"])
+        self.assertEqual(form.values()["excluded_traders"], ["Ref"])
+        form.trader_menu.invoke(1)
+        form.set_traders(game(p="Prapor", s="Skier"))
+        self.assertEqual(form._listed(), ["Prapor", "Skier"])
+        self.assertEqual(form.values()["excluded_traders"], [])
 
 
 class Table(WindowTest):

@@ -83,6 +83,7 @@ def apply(root: tk.Tk):
         background=[],
         indicatorbackground=[("selected", ACCENT), ("active", LINE)],
     )
+    st.configure("TMenubutton", background=CARD, padding=(6, 2))
     st.configure("TSpinbox", background=CARD)
     st.map("TSpinbox", background=[("active", LINE)], bordercolor=focus)
     st.configure("Vertical.TScrollbar", background=CARD, arrowcolor=MUTED)

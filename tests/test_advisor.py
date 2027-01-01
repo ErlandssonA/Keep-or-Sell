@@ -227,6 +227,12 @@ class Advise(unittest.TestCase):
         self.assertEqual(a.action, "TRADER")  # flea net < 4000 + 5000
         self.assertEqual((a.where, a.price), ("Therapist", 4000))
 
+    def test_excluded_traders_are_never_advised(self):
+        adv = Advisor(game(), PROGRESS, {"excluded_traders": ["Therapist", "Gone"]})
+        out = adv.advise([(i, False) for i in ("nuts", "cheap", "big", "junk")])
+        self.assertEqual([a.action for a in out], ["FLEA", "NONE", "NONE", "NONE"])
+        self.assertEqual({a.trader for a in out}, {""})
+
     def test_no_flea_items_and_no_buyer(self):
         ledx, junk = (
             self.adv.advise([("ledx", None), ("ledx", None)])[1],

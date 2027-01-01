@@ -129,9 +129,10 @@ it, until it is solved.
 | **TarkovTracker token** | Recommended. With a token the app knows your finished quests and hideout levels, your level and faction, so "keep" only shows what you still need. Without one, every quest and hideout level counts as open. |
 | **Hotkey** | `F8` by default. Combinations work too: `Ctrl+F9`, `Alt+Shift+S`. If another app uses the key, pick another, or close that app and press **Save settings** again. |
 | **Level** | Your level when no token is set. Flea unlocks at 15. |
-| **Intelligence Center level 3** | Check it if yours is built and no token is set: it makes the flea fee 30% lower. With a token the app reads it from your hideout progress. |
+| **Intel Center 3** | Check it if your Intelligence Center is level 3 and no token is set: it makes the flea fee 30% lower. With a token the app reads it from your hideout progress. |
 | **Keep ammo** | Which rounds (and ammo packs) are always kept: **Best**, **Good** (default), **Most** or **Off**. See [Ammo](#ammo). |
 | **Flea only if it pays ₽ more** | The flea must beat the best trader by this much, and by at least 10%, since listing takes time. Default 5000. |
+| **Never sell to** | Traders you don't want to sell to. The advice then uses your best other trader, or the flea. The list shows the traders of the mode you play once its data is loaded. |
 | **Keep for quests up to level** | Quests that unlock above this level are ignored, so items only they need get sell advice. 79 (default) keeps items for every quest. See [Endgame quests](#endgame-quests). |
 
 To get a token, sign in on [tarkovtracker.org](https://tarkovtracker.org), open

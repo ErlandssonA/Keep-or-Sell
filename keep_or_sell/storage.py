@@ -25,6 +25,7 @@ DEFAULTS = {
     "flea_min_gain": 5000,
     "ammo_keep": "good",
     "quest_max_level": MAX_LEVEL,
+    "excluded_traders": [],  # names of traders the advice never sells to
     "intel_center_3": False,  # used when there is no TarkovTracker progress
 }
 
@@ -53,6 +54,9 @@ def load_settings() -> dict:
             settings.update(json.loads(f.read_text("utf-8")))
         except ValueError:
             log.exception("Unreadable config.json, using defaults")
+    names = settings["excluded_traders"]  # not in the form before, so hand-made
+    names = names if isinstance(names, list) else []
+    settings["excluded_traders"] = [n for n in names if isinstance(n, str)]
     return settings
 
 

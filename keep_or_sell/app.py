@@ -61,12 +61,14 @@ class App:
         # the .ico has crisp small sizes for the title bar and taskbar
         root.iconbitmap(default=str(ASSETS / "icon.ico"))
         root.geometry("1080x620")
-        root.minsize(860, 420)
         theme.apply(root)
         dark_title_bar(root, theme.BG)
 
         self.form = SettingsForm(root, self.settings, self._save_settings)
         self.form.pack(fill="x")
+        # never narrower than the form, which grows with Windows' display scaling
+        root.update_idletasks()
+        root.minsize(max(860, self.form.winfo_reqwidth()), 420)
         self._build_toolbar()
         self.status = tk.StringVar(value="Starting...")
         self.status_line = ttk.Label(
@@ -261,6 +263,7 @@ class App:
         self.game, self.progress, self.advisor = game, progress, adv
         self.source = _source(s)
         self.index.set_prices(game.items)
+        self.form.set_traders(game)
         self.warnings = warnings
         self._warn(warnings)
         who = " with your TarkovTracker progress" if progress else ""
