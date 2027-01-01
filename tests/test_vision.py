@@ -135,7 +135,8 @@ STASH = [
     ("PS", "PS", "60", False, 60),
     ("PS", "PS", "7", True, 7),
     ("PS", "PS", "", True, 1),
-    ("PS", "PS", "80", False, 1),  # more than fit in a stack: a wrong read
+    ("PS", "PS", "80", False, 80),  # the game can stack more than tarkov.dev says
+    ("PS", "PS", "99", False, 1),  # but not this much more: a wrong read
     ("PS", "PS", "45", False, 45),
     ("GPCOIN", "GPcoin", "250", False, 250),
     ("MAG", "MAG", "30", False, 1),  # rounds in a magazine

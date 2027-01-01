@@ -318,7 +318,7 @@ it sends nothing about you. There is no telemetry.
    matched against tarkov.dev's trader prices (within 3%) to shortlist items,
    and the icon decides between them.
 8. Items that stack, such as ammo, get their stack size read at the bottom right
-   on every screen. It must be certain and no more than tarkov.dev's maximum
+   on every screen. It must be certain and not far above tarkov.dev's maximum
    stack. Rounds in a magazine and uses left are never read as a stack.
 9. Prices, quests and hideout data come from the tarkov.dev JSON API, the list of
    removed quests from this repository's `data` branch, and progress from the

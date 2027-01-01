@@ -44,6 +44,8 @@ PRICE_MIN = 0.55  # needed when the trader's price fits the item
 LEARNED_MIN = 0.6  # needed against an icon learned from the player's game
 PRICE_TIE = 0.15  # a fitting price outweighs a slightly better icon match
 EMPTY_GAP = 0.12  # an item must match this much better than empty cells
+# tarkov.dev's largest stack can be behind the game: 70 for 9x39, which has 80
+STACK_SLACK = 1.5
 EDGE_DRAWN = 0.85  # a cell side at least this drawn is a grid line
 EDGE_MISSING = 0.15  # one at most this drawn is covered by an item
 
@@ -188,7 +190,7 @@ def scan(
                     stacks[r + cand.hs - 1, c + cand.ws - 1] = item
         # only these: a magazine's rounds or an item's uses look like a stack size
         for cell, n in read_stacks(screen, cols, rows, scale, stacks).items():
-            if n <= index.max_stack[stacks[cell].item_id]:
+            if n <= index.max_stack[stacks[cell].item_id] * STACK_SLACK:
                 stacks[cell].count = n
     return _dedupe(found)
 
