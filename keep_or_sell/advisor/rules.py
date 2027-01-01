@@ -128,6 +128,7 @@ class Advisor:
                 a.action, a.where = Action.KEEP, need_summary(a.needs)
             elif r and worth_keeping(r, self.ammo_share):
                 a.action = Action.KEEP
+                a.needs = []  # other copies fill those
                 a.where = (
                     f"Good ammo: pen {r.pen}, {r.rank_text} of {r.caliber}"
                     f" (best {r.best})"
@@ -135,6 +136,7 @@ class Advisor:
             elif self._worth_waiting(flea_net, usable_flea, flea_level, trader_price):
                 a.action, a.price, a.flea_level = Action.KEEP, flea_net, flea_level
                 a.per_slot = flea_net // _slots(item)
+                a.needs = []
                 a.where = (
                     f"Flea at level {flea_level}: {short_rub(flea_net)} ₽"
                     f" (+{short_rub(flea_net - trader_price)} vs {trader or 'no trader'})"

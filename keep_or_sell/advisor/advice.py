@@ -26,6 +26,7 @@ class Advice:
     trader: str = ""  # best trader
     trader_price: int = 0
     flea_net: int = 0  # 0 while the player can't use the flea for it
+    # what the item is needed for; empty if this copy is kept for another reason
     needs: list[Need] = field(default_factory=list)
     fir: bool | None = None
     pen: int = 0  # penetration, for ammo

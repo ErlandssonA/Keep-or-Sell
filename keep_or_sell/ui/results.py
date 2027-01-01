@@ -22,7 +22,7 @@ ACTION_ORDER = [Action.KEEP, Action.FLEA, Action.TRADER, Action.NONE, Action.MON
 
 
 class Results:
-    """One row per item, action and FIR need, with copies counted in Qty.
+    """One row per item, action, reason and FIR need, with copies counted in Qty.
 
     Clicking a heading sorts by that column, clicking it again reverses.
     """
@@ -92,7 +92,8 @@ class Results:
         t.delete(*t.get_children())
         groups: dict[tuple, list[Advice]] = {}
         for a in advice:
-            groups.setdefault((a.item_id, a.action, a.requires_fir), []).append(a)
+            key = (a.item_id, a.action, a.requires_fir, a.where)
+            groups.setdefault(key, []).append(a)
         rank = {action: i for i, action in enumerate(ACTION_ORDER)}
         for group in sorted(
             groups.values(),

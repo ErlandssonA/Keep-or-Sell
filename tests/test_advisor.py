@@ -225,6 +225,8 @@ class Advise(unittest.TestCase):
             adv = Advisor(g, progress, {"flea_min_gain": 5000})
             return adv.advise([(iid, None)])[0]
 
+        surplus = Advisor(g, {"playerLevel": 23}).advise([("bolts", True)] * 3)[2]
+        self.assertEqual((surplus.flea_level, surplus.needs), (25, []))
         a = advise(23)
         self.assertEqual((a.action, a.flea_level, a.flea_net), ("KEEP", 25, 0))
         self.assertEqual(advisor.label(a)[0], "KEEP Flea")
@@ -286,6 +288,14 @@ class Ammo(unittest.TestCase):
     def test_label_shows_rank_in_caliber(self):
         a = Advisor(self.g).advise([("ap63", None)])[0]
         self.assertEqual(advisor.label(a), ("KEEP Ammo", "Pen 30 #2/3"))
+
+    def test_surplus_is_kept_as_ammo_not_for_the_quest(self):
+        self.g.tasks["t-done"]["objectives"][0].update(items=["pbp"], count=1)
+        quest, ammo = Advisor(self.g).advise([("pbp", None)] * 2)
+        self.assertEqual(advisor.label(quest), ("KEEP Quest", "Done task"))
+        self.assertEqual(advisor.label(ammo), ("KEEP Ammo", "Pen 39 #1/3"))
+        self.assertEqual(ammo.needs, [])
+        self.assertIn("Good ammo", ammo.where)
 
     def test_unknown_pack_round_and_missing_penetration_do_not_keep(self):
         self.g.items["unknown-pack"] = item(

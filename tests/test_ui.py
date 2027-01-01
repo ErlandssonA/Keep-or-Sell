@@ -101,6 +101,18 @@ class Table(WindowTest):
         self.assertEqual(sorted(self.column("fir")), ["No", "Yes"])
         self.assertEqual(self.column("qty"), ["2", "2"])
 
+    def test_needed_for_gives_each_copy_its_own_reason(self):
+        quest = [Need("Grenadier", 1, False, "quest")]
+        self.results.show(
+            [
+                advice("x", Action.KEEP, where="1x Grenadier", needs=quest),
+                advice("x", Action.KEEP, where="Good ammo"),
+                advice("x", Action.KEEP, where="Good ammo"),
+            ]
+        )
+        self.assertEqual(self.column("needs"), ["1x Grenadier", "Good ammo"])
+        self.assertEqual(self.column("qty"), ["1", "2"])
+
 
 class Labels(WindowTest):
     def setUp(self):
