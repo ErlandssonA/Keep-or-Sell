@@ -7,6 +7,7 @@ from unittest import mock
 
 from keep_or_sell.advisor import Action, Advice, Need
 from keep_or_sell.storage import DEFAULTS
+from keep_or_sell.ui import overlay as overlay_module
 from keep_or_sell.ui import theme
 from keep_or_sell.ui.overlay import Overlay
 from keep_or_sell.ui.results import Results
@@ -253,6 +254,28 @@ class Labels(WindowTest):
             (1920, 1080), (12, 12), [advice("a", Action.NONE)]
         )
         self.assertEqual((len(texts), len(outlines)), (0, 1))
+
+    def test_labels_replace_the_scanning_sign(self):
+        o, c = self.overlay, self.overlay.canvas
+        o.show_scanning(2560, 1440, (-2560, 0))
+        o.window.geometry.assert_called_once_with("2560x1440+-2560+0")
+        plate, text = c.find_all()  # the text on top
+        self.assertEqual(c.itemcget(text, "text"), "Scanning...")
+        x0, y0, x1, y1 = c.bbox(text)
+        left, top, right, bottom = c.coords(plate)
+        self.assertTrue(left < x0 < 1280 < x1 < right and 0 < top < y0 < y1 < bottom)
+        self.assertTrue(o.visible)
+        _, texts, _, _ = self.draw((2560, 1440), (85, 85), [advice("a", Action.NONE)])
+        self.assertNotIn("Scanning", "".join(c.itemcget(t, "text") for t in texts))
+
+    def test_hiding_notes_when_the_overlay_left_the_screen(self):
+        o = self.overlay
+        o.hidden_at = 0
+        o.show_scanning(1920, 1080)
+        with mock.patch.object(overlay_module.time, "monotonic", side_effect=[7]):
+            o.hide()
+            o.hide()  # already gone: keeps the time
+        self.assertEqual((o.visible, o.hidden_at), (False, 7))
 
     def test_only_items_kept_for_a_fir_need_are_red(self):
         advices = [
