@@ -1,5 +1,5 @@
-# Groups the release notes that `gh release create --generate-notes` writes,
-# by the labels on each merged pull request.
+# Groups GitHub's own release notes by the labels on each merged pull request.
+# Only a fallback, for when scripts/release_notes.py fails during a release.
 changelog:
   exclude:
     # Dependabot adds this label to its action updates.
