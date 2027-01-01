@@ -24,6 +24,7 @@ API = "https://json.tarkov.dev"
 PRICES_TTL = 15 * 60  # flea prices move all day
 TASKS_TTL = 6 * 3600
 TRADERS_TTL = 24 * 3600
+SEASON = "pvp-season"  # the mode that comes and goes
 
 # Made every day by .github/workflows/removed-quests.yml.
 QUESTS = "https://raw.githubusercontent.com/ErlandssonA/Keep-or-Sell/data/removed-quests.json"
@@ -36,8 +37,42 @@ NO_QUEST_LIST = (
     " in the game may still show as needed. The app tries again with the next"
     " price refresh."
 )
+FEW_SEASON_PRICES = (
+    "Few items have a PvP Seasonal flea price on tarkov.dev, so some items marked"
+    " for a trader may sell for more on the flea."
+)
 
 log = logging.getLogger(__name__)
+
+
+class NoSeason(Exception):
+    """tarkov.dev has no PvP Seasonal data. The message is for the user."""
+
+    def __init__(self):
+        super().__init__(
+            "tarkov.dev has no PvP Seasonal data right now, so the season may be"
+            " over. Pick another mode and save, or press Refresh prices to try"
+            " again."
+        )
+
+
+def _get_season(url: str) -> dict:
+    """get_json for PvP Seasonal. Raises NoSeason when the data is gone.
+
+    _cached doesn't catch that, so old prices never outlive the season.
+    """
+    try:
+        data = get_json(url)
+    except requests.HTTPError as e:
+        if e.response.status_code in (404, 410):
+            raise NoSeason from e
+        raise
+    content = data.get("data") if isinstance(data, dict) else None
+    if isinstance(content, dict):  # the items, tasks and prices are one deeper
+        content = content.get(url.rsplit("/", 1)[1], content)
+    if not content:
+        raise NoSeason
+    return data
 
 
 def _cached(name: str, url: str, ttl: float, get=None, check=None) -> dict:
@@ -78,10 +113,37 @@ def _cached(name: str, url: str, ttl: float, get=None, check=None) -> dict:
 
 
 def _endpoint(mode: str, name: str, ttl: float) -> tuple[dict, dict]:
-    """(data, English translations) of one endpoint for PvP or PvE."""
-    data = _cached(f"{mode}_{name}", f"{API}/{mode}/{name}", ttl)["data"]
-    english = _cached(f"{mode}_{name}_en", f"{API}/{mode}/{name}_en", ttl)["data"]
+    """(data, English translations) of one endpoint for one game mode."""
+    get = _get_season if mode == SEASON else None
+    data = _cached(f"{mode}_{name}", f"{API}/{mode}/{name}", ttl, get)["data"]
+    english = _cached(f"{mode}_{name}_en", f"{API}/{mode}/{name}_en", ttl, get)["data"]
     return data, english
+
+
+def _set_season_prices(items: dict, flea: dict, prices: dict):
+    """Give every item its PvP Seasonal flea price in roubles, or none.
+
+    The season's flea only takes euros, and the items endpoint gives those
+    amounts without saying so. A euro counts for its base price, which is also
+    how tarkov.dev values the euros a trader pays, so flea and trader prices
+    compare fairly. Buying euros costs more, but no trader takes them back.
+    """
+    currencies = prices["currencies"]  # code -> item id
+    allowed = flea.get("allowedCurrencies") or currencies
+    rates = {c: items.get(currencies.get(c), {}).get("basePrice") for c in allowed}
+    if not all(rates.values()):
+        raise ValueError("no exchange rate for the PvP Seasonal flea market")
+    for item_id, item in items.items():
+        offers = prices["prices"].get(item_id, {})
+        for field in ("lastLowPrice", "avg24hPrice"):
+            item[field] = min(
+                (
+                    round(offer[field] * rates[c])
+                    for c, offer in offers.items()
+                    if c in rates and offer.get(field)
+                ),
+                default=None,
+            )
 
 
 def _removed_ids(data, tasks: dict) -> set[str]:
@@ -124,18 +186,27 @@ def _find_removed(tasks: dict) -> set[str] | None:
 class GameData:
     """Everything the advice needs, with English names filled in.
 
-    mode is "regular" (PvP) or "pve"; the two have separate prices and
+    mode is "regular" (PvP), "pve" or "pvp-season"; each has its own prices and
     progression. force skips the price cache. warning is a message for the
-    user about missing data, or empty.
+    user about missing data, or empty. Raises NoSeason if the season is over.
     """
 
     def __init__(self, mode: str = "regular", force: bool = False):
-        items, en = _endpoint(mode, "items", 0 if force else PRICES_TTL)
+        self.warning = ""
+        prices_ttl = 0 if force else PRICES_TTL
+        items, en = _endpoint(mode, "items", prices_ttl)
         self.flea: dict = items["fleaMarket"]  # fee rates and unlock level
         self.items: dict[str, dict] = items["items"]
         for i in self.items.values():
             i["name"] = en.get(f"{i['id']} Name", i["name"])
             i["shortName"] = en.get(f"{i['id']} ShortName", i["shortName"])
+        if mode == SEASON:
+            url = f"{API}/{mode}/prices"
+            prices = _cached(f"{mode}_prices", url, prices_ttl, _get_season)["data"]
+            _set_season_prices(self.items, self.flea, prices)
+            sellable = [i for i in self.items.values() if "noFlea" not in i["types"]]
+            if sum(bool(i["lastLowPrice"]) for i in sellable) < len(sellable) / 2:
+                self.warning = FEW_SEASON_PRICES
 
         traders, en = _endpoint(mode, "traders", TRADERS_TTL)
         self.traders: dict[str, str] = {
@@ -144,7 +215,8 @@ class GameData:
 
         tasks, en = _endpoint(mode, "tasks", TASKS_TTL)
         removed = _find_removed(tasks["tasks"])
-        self.warning = NO_QUEST_LIST if removed is None else ""
+        if removed is None:
+            self.warning = "\n".join(filter(None, [self.warning, NO_QUEST_LIST]))
         self.tasks: dict[str, dict] = {
             tid: t for tid, t in tasks["tasks"].items() if tid not in (removed or ())
         }

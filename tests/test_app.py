@@ -11,7 +11,7 @@ from unittest import mock
 import numpy as np
 
 from keep_or_sell import app as app_module
-from keep_or_sell import tracker
+from keep_or_sell import gamedata, tracker
 from keep_or_sell.app import App
 from keep_or_sell.storage import DEFAULTS
 
@@ -28,7 +28,7 @@ class Races(unittest.TestCase):
         def game_data(mode, force):
             self.loads.append((mode, force))
             if mode in self.broken:
-                raise OSError("offline")
+                raise gamedata.NoSeason if mode == "pvp-season" else OSError("offline")
             return SimpleNamespace(
                 mode=mode, items={"bolts": mode}, warning=self.game_warning
             )
@@ -262,6 +262,23 @@ class Races(unittest.TestCase):
         self.save(mode="regular")
         self.assertEqual(self.warnings, ["no list"])
         self.assertEqual(self.threads, [])  # the loaded data still fits
+
+    def test_season_that_is_over_warns_and_lets_the_user_switch_back(self):
+        self.save(mode="pvp-season")
+        self.settle()
+        self.assertEqual(self.app.game.mode, "pvp-season")
+        self.broken = {"pvp-season"}
+        with self.assertLogs(app_module.log):
+            self.app._load(force=False)  # the automatic refresh
+            self.settle()
+        self.assertIn("season may be over. Pick another mode", self.warnings[0])
+        self.app.scan()
+        self.assertIn("Can't scan", self.status())  # not with the old prices
+        self.save(mode="regular")
+        self.settle()
+        self.assertEqual(self.warnings, [])
+        self.start_scan()
+        self.assertEqual(self.status(), "Scanning...")
 
     def test_unexpected_tracker_error_neither_stops_loading_nor_leaks(self):
         self.app.settings["tracker_token"] = "secret"

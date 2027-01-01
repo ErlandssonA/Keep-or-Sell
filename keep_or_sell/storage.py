@@ -18,7 +18,7 @@ import numpy as np
 from .advisor import MAX_LEVEL
 
 DEFAULTS = {
-    "mode": "regular",  # "regular" (PvP) or "pve"
+    "mode": "regular",  # "regular" (PvP), "pve" or "pvp-season"
     "tracker_token": "",
     "hotkey": "F8",
     "player_level": 15,  # used when TarkovTracker gives no level

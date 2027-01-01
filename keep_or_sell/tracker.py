@@ -7,8 +7,9 @@ from .net import get_json
 API = "https://api.tarkovtracker.org"
 # a token is for one game mode, which its first characters tell
 PREFIXES = {"PVP_": "pvp", "PVE_": "pve", "SZN_": "seasonal"}
-MODES = {"regular": "pvp", "pve": "pve"}  # the mode setting -> TarkovTracker's
-NAMES = {"pvp": "PvP", "pve": "PvE"}
+# the mode setting -> TarkovTracker's
+MODES = {"regular": "pvp", "pve": "pve", "pvp-season": "seasonal"}
+NAMES = {"pvp": "PvP", "pve": "PvE", "seasonal": "PvP Seasonal"}
 LISTS = (
     "tasksProgress",
     "taskObjectivesProgress",
@@ -73,8 +74,8 @@ def _check_mode(token_mode, mode: str):
                 " TarkovTracker Settings."
             )
     raise TrackerError(
-        "This token is for a game mode the app does not support, such as PvP"
-        f" Seasonal. Save a {NAMES[wanted]} token from TarkovTracker Settings."
+        "This token is for a game mode the app does not support. Save a"
+        f" {NAMES[wanted]} token from TarkovTracker Settings."
     )
 
 

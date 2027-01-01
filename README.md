@@ -15,7 +15,8 @@ keep and where to sell the rest.
 Every item on screen is marked at once, as a click-through overlay on top of
 the game, plus a sortable list with totals per trader. It knows which quests you
 finished through [TarkovTracker](https://tarkovtracker.org), and uses live
-prices from [tarkov.dev](https://tarkov.dev). PvP and PvE are both supported.
+prices from [tarkov.dev](https://tarkov.dev). PvP, PvE and PvP Seasonal are
+supported.
 
 It only looks at your screen. It never touches the game: see
 [Is it safe?](#is-it-safe) before you use it.
@@ -122,22 +123,21 @@ above the list says what and what to do about it, until it is solved.
 
 | Setting | What it does |
 | --- | --- |
-| **Mode** | PvP or PvE prices and quests. Pick the mode you play. If the data for a new mode can't be loaded, scanning waits until **Refresh prices** works, so you never get advice for the wrong mode. |
+| **Mode** | PvP, PvE or PvP Seasonal prices and quests. Pick the mode you play. See [PvP Seasonal](#pvp-seasonal). If the data for a new mode can't be loaded, scanning waits until **Refresh prices** works, so you never get advice for the wrong mode. |
 | **TarkovTracker token** | Recommended. With a token the app knows your finished quests and hideout levels, your level and faction, so "keep" only shows what you still need. Without one, every quest and hideout level counts as open. |
 | **Hotkey** | `F8` by default. Combinations work too: `Ctrl+F9`, `Alt+Shift+S`. |
-| **Level** | Your level when no token is set. Flea unlocks at 15. |
+| **Level** | Your level when no token is set. The flea unlocks at 15, and at 1 in PvP Seasonal. |
 | **Keep ammo** | Which rounds (and ammo packs) are always kept: **Best**, **Good** (default), **Most** or **Off**. See [Ammo](#ammo). |
 | **Flea only if it pays ₽ more** | The flea must beat the best trader by this much, and by at least 10%, since listing takes time. Default 5000. |
 | **Keep for quests up to level** | Quests that unlock above this level are ignored, so items only they need get sell advice. 79 (default) keeps items for every quest. See [Endgame quests](#endgame-quests). |
 
 To get a token, sign in on [tarkovtracker.org](https://tarkovtracker.org), open
-Settings and create a token that can read your progress. TarkovTracker keeps PvP
-and PvE apart, so use the token for the mode you play: it starts with `PVP_` or
-`PVE_`. A token for another mode is not used, and neither is one for PvP
-Seasonal (`SZN_`), which the app does not support. TarkovTracker no longer
-accepts old tokens that start with `tt_`; create a new one. The app tells you
-when it can't use your token, and then counts every quest as open. Prices
-refresh every 15 minutes, or with **Refresh prices**.
+Settings and create a token that can read your progress. TarkovTracker keeps the
+modes apart, so use the token for the mode you play: it starts with `PVP_`,
+`PVE_` or `SZN_` (PvP Seasonal). A token for another mode is not used.
+TarkovTracker no longer accepts old tokens that start with `tt_`; create a new
+one. The app tells you when it can't use your token, and then counts every quest
+as open. Prices refresh every 15 minutes, or with **Refresh prices**.
 
 ## How it decides
 
@@ -148,7 +148,7 @@ refresh every 15 minutes, or with **Refresh prices**.
 - **Removed quests**: tarkov.dev still lists some quests that are no longer in
   the game. The app skips those that the
   [Escape from Tarkov Wiki](https://escapefromtarkov.fandom.com) marks as
-  removed, in both modes. A
+  removed, in every mode. A
   [daily job](.github/workflows/removed-quests.yml) in this repository turns
   the wiki's notices into
   [one small list](https://github.com/ErlandssonA/Keep-or-Sell/blob/data/removed-quests.json).
@@ -160,9 +160,9 @@ refresh every 15 minutes, or with **Refresh prices**.
   keeps the item.
 - **Flea value**: lowest current listing minus the listing fee (tarkov.dev's
   fee formula). Flea-banned items never go to the flea.
-- **Flea level**: the flea unlocks at level 15, and many items need a higher
-  level (20, 25, 30, 35 or 40). If you are at most 3 levels away and the flea
-  then pays more than the best trader by the **Flea only if it pays ₽ more**
+- **Flea level**: the flea unlocks at level 15 (1 in PvP Seasonal), and many
+  items need a higher level (20, 25, 30, 35 or 40). If you are at most 3 levels
+  away and the flea then pays more than the best trader by the **Flea only if it pays ₽ more**
   amount for every level still to go (5k for 1 level, 10k for 2, 15k for 3 by
   default), the item is kept and labeled `KEEP Flea`, `Lvl 25`. Otherwise it
   goes to the trader now. Your level comes from TarkovTracker, so keep it
@@ -193,6 +193,20 @@ lets you sell for them now. A quest's level counts the quests before it.
 
 Set it to 41 to sell for all of these, or 49 to keep Collector items but not
 those for the level 50 quests. Hideout upgrades are always kept.
+
+### PvP Seasonal
+
+Seasonal has its own quests, flea fee and flea prices. Its flea only takes
+euros, so the app turns those prices into roubles at the euro's base price, the
+same rate that traders who pay in euros are compared at.
+
+tarkov.dev has a seasonal flea price for only a few hundred items so far, and
+they can be days old. Items without one go to a trader, never to the flea at a
+PvP price, so check valuable ones on the flea yourself. The app reminds you of
+this while prices are missing for most items.
+
+When a season ends and its data is gone, the app says so and doesn't scan until
+you pick another mode.
 
 ## Limits
 

@@ -8,7 +8,7 @@ from ..win32 import parse_hotkey
 
 # Keep ammo choices, as stored in the settings -> as shown (see advisor.ammo)
 AMMO_LABELS = {"best": "Best", "good": "Good", "most": "Most", "off": "Off"}
-MODE_LABELS = {"regular": "PvP", "pve": "PvE"}
+MODE_LABELS = {"regular": "PvP", "pve": "PvE", "pvp-season": "PvP Seasonal"}
 
 
 class SettingsForm(ttk.Frame):
@@ -32,13 +32,13 @@ class SettingsForm(ttk.Frame):
             return ttk.Spinbox(self, from_=1, to=MAX_LEVEL, textvariable=var, width=4)
 
         self._field(
-            0, 0, "Mode", readonly_choice(self.mode, list(MODE_LABELS.values()), 5)
+            0, 0, "Mode", readonly_choice(self.mode, list(MODE_LABELS.values()), 12)
         )
         self._field(
             0,
             2,
             "TarkovTracker token",
-            ttk.Entry(self, textvariable=self.token, show="*", width=26),
+            ttk.Entry(self, textvariable=self.token, show="*", width=12),
         )
         self._field(0, 4, "Hotkey", ttk.Entry(self, textvariable=self.hotkey, width=10))
         self._field(0, 6, "Keep for quests up to level", level_box(self.quest_level))
