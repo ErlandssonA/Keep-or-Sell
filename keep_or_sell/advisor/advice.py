@@ -31,3 +31,4 @@ class Advice:
     pen: int = 0  # penetration, for ammo
     ammo_rank: str = ""  # e.g. "#2/9" within its caliber
     flea_level: int = 0  # kept until this level unlocks it on the flea
+    requires_fir: bool = False  # kept for a need that asks for found in raid

@@ -14,6 +14,9 @@ ACCENT = "#3b5bd6"
 ACCENT_HOVER = "#4a6ae0"
 FONT = "Segoe UI"
 
+WARNING = "#f2a516"
+FIR = "#ef4444"  # keep, for a need that asks for found in raid
+
 ACTION_COLORS = {
     Action.KEEP: "#f2a516",
     Action.FLEA: "#3b82f6",
@@ -25,7 +28,7 @@ ACTION_COLORS = {
 
 def apply(root: tk.Tk):
     """Style every widget of the app. Extra styles: Muted.TLabel,
-    Total.TLabel, Link.TLabel and Accent.TButton."""
+    Warning.TLabel, Total.TLabel, Link.TLabel and Accent.TButton."""
     st = ttk.Style(root)
     st.theme_use("clam")  # the one built-in theme that honors these colors
     root.configure(bg=BG)
@@ -52,6 +55,7 @@ def apply(root: tk.Tk):
         foreground=[("disabled", MUTED)],
     )
     st.configure("Muted.TLabel", foreground=MUTED)
+    st.configure("Warning.TLabel", foreground=WARNING)
     st.configure("Link.TLabel", foreground=MUTED, font=(FONT, 9))
     st.configure("Total.TLabel", font=(FONT, 11, "bold"))
 

@@ -38,7 +38,8 @@ def label(a: Advice) -> tuple[str, str]:
     if a.action == Action.KEEP and not a.needs:
         return "KEEP Ammo", f"Pen {a.pen} {a.ammo_rank}"
     if a.action == Action.KEEP:
-        first = a.needs[0]
+        # the need this copy fills, not one with another FIR requirement
+        first = next((n for n in a.needs if n.fir == a.requires_fir), a.needs[0])
         kind = "Hideout" if first.kind == "hideout" else "Quest"
         return f"KEEP {kind}", first.source
     if a.action in (Action.FLEA, Action.TRADER):

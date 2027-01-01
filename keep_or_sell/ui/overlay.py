@@ -6,14 +6,18 @@ It only draws; it never reads from or writes to the game.
 """
 
 import tkinter as tk
+from tkinter import font as tkfont
 
 from .. import vision
 from ..advisor import Action, Advice, label
 from ..vision import Detection
 from ..win32 import click_through
-from .theme import ACTION_COLORS, BG, FONT
+from .theme import ACTION_COLORS, BG, FIR, FONT
 
 TRANSPARENT = "#010203"  # a color nothing else uses: drawn as see-through
+# Label text height in pixels at 1920x1080: normally, and at its smallest to
+# fit an item. Both grow with the game's inventory on bigger screens.
+TEXT_PX, MIN_TEXT_PX = 9.33, 8
 
 
 class Overlay:
@@ -28,6 +32,32 @@ class Overlay:
         self.window.withdraw()
         click_through(self.window)
         self.visible = False
+        self.fonts: dict[int, tkfont.Font] = {}  # by pixel size, made once
+
+    def _font(self, px: int) -> tkfont.Font:
+        if px not in self.fonts:
+            # a negative size is in pixels; points would grow with Windows'
+            # display scaling, while the game's items do not
+            self.fonts[px] = tkfont.Font(
+                self.canvas, family=FONT, size=-px, weight="bold"
+            )
+        return self.fonts[px]
+
+    def _fit(
+        self, lines: list[str], width: int, height: int, scale: float
+    ) -> tuple[tkfont.Font, str]:
+        """The font and text that fit lines into width x height pixels.
+
+        The text shrinks first. At its smallest, lines too many are dropped
+        and long ones cut, so the text is empty if nothing fits.
+        """
+        smallest = max(MIN_TEXT_PX, round(MIN_TEXT_PX * scale))
+        for px in range(max(smallest, round(TEXT_PX * scale)), smallest - 1, -1):
+            font = self._font(px)
+            rows = height // font.metrics("linespace")
+            if rows >= len(lines) and max(map(font.measure, lines)) <= width:
+                return font, "\n".join(lines)
+        return font, "\n".join(_cut(line, font, width) for line in lines[:rows])
 
     def show(
         self, width: int, height: int, dets: list[Detection], advice: list[Advice]
@@ -36,16 +66,18 @@ class Overlay:
         c = self.canvas
         c.delete("all")
         self.window.geometry(f"{width}x{height}+0+0")
-        font = (FONT, max(7, round(7 * vision.scale_for(width, height))), "bold")
+        scale = vision.scale_for(width, height)
         for d, a in zip(dets, advice):
             if a.action == Action.MONEY:
                 continue
-            color = ACTION_COLORS[a.action]
+            color = FIR if a.requires_fir else ACTION_COLORS[a.action]
             c.create_rectangle(
                 d.x + 1, d.y + 1, d.x + d.w - 1, d.y + d.h - 1, outline=color, width=2
             )
-            first, second = label(a)
-            text = f"{first}\n{second[:14]}" if second else first
+            lines = [line for line in label(a) if line]
+            font, text = self._fit(lines, d.w - 8, d.h - 6, scale)
+            if not text:
+                continue
             t = c.create_text(
                 d.x + 4, d.y + d.h - 3, text=text, anchor="sw", fill=color, font=font
             )
@@ -62,3 +94,12 @@ class Overlay:
     def hide(self):
         self.window.withdraw()
         self.visible = False
+
+
+def _cut(text: str, font: tkfont.Font, width: int) -> str:
+    """text, or as much of it as fits in width pixels with "..." after it."""
+    if font.measure(text) <= width:
+        return text
+    while text and font.measure(text + "...") > width:
+        text = text[:-1].rstrip()
+    return text and text + "..."

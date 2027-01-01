@@ -119,6 +119,7 @@ class Advisor:
             elif fir is not False and left_fir[item_id] > 0:
                 left_fir[item_id] -= 1
                 a.action, a.where = Action.KEEP, need_summary(a.needs)
+                a.requires_fir = True
             elif left_any[item_id] > 0:
                 left_any[item_id] -= 1
                 a.action, a.where = Action.KEEP, need_summary(a.needs)

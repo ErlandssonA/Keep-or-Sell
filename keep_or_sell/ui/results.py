@@ -8,8 +8,9 @@ from .theme import ACTION_COLORS
 
 # (column, heading, width); the item name is the tree column "#0"
 COLUMNS = [
-    ("qty", "Qty", 40),
+    ("qty", "Qty", 50),
     ("action", "Do", 60),
+    ("fir", "Needs FIR", 90),
     ("where", "Sell to", 90),
     ("each", "₽ each", 75),
     ("total", "₽ total", 80),
@@ -18,13 +19,18 @@ COLUMNS = [
 ]
 NUMERIC = {"qty", "each", "total", "slot"}
 ACTION_ORDER = [Action.KEEP, Action.FLEA, Action.TRADER, Action.NONE, Action.MONEY]
-FIR_SUFFIX = {True: "  (FIR)", False: "  (not FIR)", None: ""}
 
 
 class Results:
-    """One row per item, action and FIR state, with copies counted in Qty."""
+    """One row per item, action and FIR need, with copies counted in Qty.
+
+    Clicking a heading sorts by that column, clicking it again reverses.
+    """
 
     def __init__(self, root: tk.Misc):
+        self.sorted_by = ""  # a column, or empty for the default order
+        self.reverse = False
+        self.rows: list[str] = []  # the table's rows in the default order
         self.totals = tk.StringVar()
         ttk.Label(
             root, textvariable=self.totals, style="Total.TLabel", padding=(12, 8)
@@ -34,11 +40,11 @@ class Results:
         self.table = ttk.Treeview(
             frame, columns=[c for c, _, _ in COLUMNS], show="tree headings"
         )
-        self.table.heading("#0", text="Item", anchor="w")
+        self.table.heading("#0", anchor="w")
         self.table.column("#0", width=250)
-        for col, heading, width in COLUMNS:
+        for col, _, width in COLUMNS:
             anchor = "e" if col in NUMERIC else "w"
-            self.table.heading(col, text=heading, anchor=anchor)
+            self.table.heading(col, anchor=anchor)
             self.table.column(col, width=width, anchor=anchor, stretch=col == "needs")
         scrollbar = ttk.Scrollbar(frame, orient="vertical", command=self.table.yview)
         self.table.configure(yscrollcommand=scrollbar.set)
@@ -46,21 +52,51 @@ class Results:
         scrollbar.pack(side="right", fill="y")
         for action, color in ACTION_COLORS.items():
             self.table.tag_configure(action, foreground=color)
+        self._name_headings()
 
     def show(self, advice: list[Advice]):
         self._fill_table(advice)
+        self._sort()
         self._sum_up(advice)
 
+    def _name_headings(self):
+        for col, text in [("#0", "Item"), *((c, h) for c, h, _ in COLUMNS)]:
+            if col == self.sorted_by:
+                text += " ▼" if self.reverse else " ▲"
+            self.table.heading(col, text=text, command=lambda c=col: self._sort_by(c))
+
+    def _sort_by(self, col: str):
+        self.reverse = col == self.sorted_by and not self.reverse
+        self.sorted_by = col
+        self._name_headings()
+        self._sort()
+
+    def _sort(self):
+        """Put the rows in the order of the clicked heading, if any."""
+        t, col = self.table, self.sorted_by
+        if not col:
+            return
+
+        def key(row: str):
+            if col == "#0":
+                return t.item(row, "text").casefold()
+            text = str(t.set(row, col))
+            return int(text.replace(" ", "")) if col in NUMERIC else text.casefold()
+
+        for i, row in enumerate(sorted(self.rows, key=key, reverse=self.reverse)):
+            t.move(row, "", i)
+
     def _fill_table(self, advice: list[Advice]):
-        """Keeps first, then sales, most valuable first."""
+        """Keeps first, then sales, each by name."""
         t = self.table
         t.delete(*t.get_children())
         groups: dict[tuple, list[Advice]] = {}
         for a in advice:
-            groups.setdefault((a.item_id, a.action, a.fir), []).append(a)
+            groups.setdefault((a.item_id, a.action, a.requires_fir), []).append(a)
         rank = {action: i for i, action in enumerate(ACTION_ORDER)}
         for group in sorted(
-            groups.values(), key=lambda g: (rank[g[0].action], -g[0].price * len(g))
+            groups.values(),
+            key=lambda g: (rank[g[0].action], g[0].name.casefold(), g[0].item_id),
         ):
             a, qty = group[0], len(group)
             selling = a.action in (Action.FLEA, Action.TRADER)
@@ -68,10 +104,11 @@ class Results:
             t.insert(
                 "",
                 "end",
-                text=a.name + FIR_SUFFIX[a.fir],
+                text=a.name,
                 values=(
                     qty,
                     a.action.title(),
+                    "Yes" if a.requires_fir else "No",
                     a.where if selling else "",
                     rub(a.price),
                     rub(a.price * qty),
@@ -80,6 +117,7 @@ class Results:
                 ),
                 tags=(a.action,),
             )
+        self.rows = list(t.get_children())
 
     def _sum_up(self, advice: list[Advice]):
         """E.g. "Sell 61 for 350 625 ₽   (Mechanic 145 498, Flea 101 663)   Keep 31"."""

@@ -174,6 +174,21 @@ class Advise(unittest.TestCase):
         out = self.adv.advise([("bolts", False), ("bolts", None)])
         self.assertEqual([a.action for a in out], ["FLEA", "KEEP"])
 
+    def test_copy_kept_for_a_fir_need_says_so_and_names_it(self):
+        g = game()
+        bolts = {"id": "r9", "item": "bolts", "count": 1, "attributes": {}}
+        g.stations["s1"]["levels"][0]["itemRequirements"].append(bolts)
+        g.tasks["t-done"]["objectives"][0]["items"] = ["bolts"]  # not FIR, listed first
+        out = Advisor(g, {"taskObjectivesProgress": [{"id": "o1", "count": 4}]}).advise(
+            [("bolts", True)] * 2 + [("bolts", False)] * 2 + [("bolts", True)]
+        )
+        self.assertEqual([a.action for a in out], ["KEEP"] * 4 + ["FLEA"])
+        self.assertEqual([a.requires_fir for a in out], [True] * 2 + [False] * 3)
+        self.assertEqual(
+            [advisor.label(a)[1] for a in out[:4]],
+            ["Open task"] * 2 + ["Done task"] * 2,
+        )
+
     def test_flea_needs_to_beat_trader_by_the_margin(self):
         a = self.adv.advise([("nuts", None)])[0]
         self.assertEqual(a.action, "TRADER")  # flea net < 4000 + 5000
