@@ -58,7 +58,7 @@ workflow do a test run that publishes nothing.
 ## Pull requests
 
 Pull requests are squash-merged, so the title becomes the commit on `main`
-and the line in the release notes. Write it in
+and decides where it goes in the release notes. Write it in
 [Conventional Commits](https://www.conventionalcommits.org) form,
 `type(scope): summary`, for example:
 
@@ -69,9 +69,32 @@ and the line in the release notes. Write it in
 Types: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci` and
 `chore`.
 
+The type also sets the label: `feat` gets `enhancement`, `fix` and `perf` get
+`bug`, and `docs` gets `documentation`. Change the title and the label follows.
+
+If players will notice your change, say how under **What's new** in the
+description, in plain words and one short bullet per change. It goes into the
+release notes as plain text, without links or images. Write "None" if they
+won't notice anything. If you leave it empty, the notes use the summary from
+CodeGoblin (the bot that describes pull requests) or else the title of a
+`feat`, `fix` or `perf`.
+
 Update the README in the same pull request when the app works differently
 because of your change. Never include your TarkovTracker token or other
 personal data in screenshots, logs or debug images.
+
+## Releases
+
+For maintainers:
+
+1. Push a tag like `v1.2.3` on `main`. The release workflow tests, builds and
+   self-tests the app, writes the release notes from the pull requests merged
+   since the last published release, and saves it all as a draft.
+2. Open the draft on the
+   [Releases page](https://github.com/ErlandssonA/Keep-or-Sell/releases),
+   read the notes and edit them where needed.
+3. Click **Publish release**. Only then can players see it and does the app
+   offer the update.
 
 ## Security
 

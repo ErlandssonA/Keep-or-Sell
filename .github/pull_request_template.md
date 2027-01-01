@@ -4,6 +4,14 @@
 
 Closes #
 
+## What's new
+
+<!-- Optional: what players will notice, for the release notes. One short
+bullet per change, in plain words, for example:
+- Click a column heading to sort the list.
+Write "None" if players won't notice anything. Leave it empty and the notes use
+CodeGoblin's summary or the title instead. -->
+
 ## How I tested it
 
 <!-- Windows version and screen resolution. For changes to scanning or the

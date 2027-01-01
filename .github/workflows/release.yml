@@ -1,6 +1,7 @@
 name: Release
 
-# Push a tag like v0.2.0 to build the Windows app and publish it as a release.
+# Push a tag like v0.2.0 to build the Windows app and draft a release with it.
+# Nobody sees the draft, and the app offers no update, until you publish it.
 on:
   push:
     tags: ["v*"]
@@ -8,6 +9,7 @@ on:
 
 permissions:
   contents: write
+  pull-requests: read # for the release notes
 
 jobs:
   windows:
@@ -108,13 +110,14 @@ jobs:
         shell: pwsh
         run: Compress-Archive -Path dist\KeepOrSell -DestinationPath KeepOrSell-windows.zip
 
-      - name: Publish release
+      - name: Draft release
         if: startsWith(github.ref, 'refs/tags/')
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
         # Links point at main, not the tag, so fixes to the guide reach
-        # every release. gh puts these notes above the generated changelog.
+        # every release. The changelog goes below these notes.
         run: |
           $ErrorActionPreference = "Stop"
           $PSNativeCommandUseErrorActionPreference = $true
@@ -130,9 +133,16 @@ jobs:
           ```
           '@
           $notes.Replace("{readme}", $readme).Replace("{sha}", $sha) | Set-Content notes.md
+          $fallback = @()
+          try {
+            python .github\scripts\release_notes.py $env:TAG notes.md
+          } catch {
+            "::warning::Could not write the release notes, using GitHub's own: $_"
+            $fallback = @("--generate-notes")
+          }
           Get-Content notes.md
-          gh release create "${{ github.ref_name }}" KeepOrSell-windows.zip `
-            --title "${{ github.ref_name }}" --notes-file notes.md --generate-notes
+          gh release create $env:TAG KeepOrSell-windows.zip --draft `
+            --title $env:TAG --notes-file notes.md @fallback
 
       - name: Keep build (manual runs)
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}

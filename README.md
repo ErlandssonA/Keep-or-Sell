@@ -48,6 +48,8 @@ kept: they live in `%LOCALAPPDATA%\KeepOrSell`, not in the app folder. If the ne
 version can't be put in place, for example because a file is in use, the old one
 starts again, says so and offers the download page.
 Versions before v0.2.4 have no updater, so update those by hand once.
+The [Releases page](https://github.com/ErlandssonA/Keep-or-Sell/releases) lists
+what changed in each version.
 
 ### Check the download
 
@@ -363,8 +365,8 @@ every pull request, and `main` only takes changes through a pull request
 that passes them. Want to help? Read [CONTRIBUTING.md](CONTRIBUTING.md) first.
 
 To release, push a tag like `v1.2.3` on `main`. The release workflow tests,
-builds and self-tests the app (`KeepOrSell.exe --selftest`), then publishes
-it.
+builds and self-tests the app (`KeepOrSell.exe --selftest`), then drafts the
+release for you to [check and publish](CONTRIBUTING.md#releases).
 
 ## Bugs and ideas
 
