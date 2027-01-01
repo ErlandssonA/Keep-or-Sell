@@ -26,9 +26,7 @@ TASKS = {
 
 
 def quest_list(*removed):
-    quests = [{"id": t, "name": t} for t in TASKS if t not in removed]
-    quests += [{"id": t, "removedFromGame": True} for t in removed]
-    return {"schemaVersion": 2, "quests": quests}
+    return {"schemaVersion": 1, "removed": [{"id": t, "name": t} for t in removed]}
 
 
 GOOD = quest_list("t0", "gone-everywhere")
@@ -37,17 +35,16 @@ BAD = {
     "not an object": [],
     "null": None,
     "empty": {},
-    "other schema": {**GOOD, "schemaVersion": 3},
-    "no quests": {"schemaVersion": 2},
-    "empty list": {"schemaVersion": 2, "quests": []},
-    "quests not a list": {"schemaVersion": 2, "quests": {"t0": {}}},
-    "quest not an object": {"schemaVersion": 2, "quests": ["t0"]},
-    "quest without id": {"schemaVersion": 2, "quests": [{"removedFromGame": True}]},
-    "flag not a bool": {
+    "other schema": {**GOOD, "schemaVersion": 2},
+    "the list used before ours": {
         "schemaVersion": 2,
-        "quests": [{"id": "t0", "removedFromGame": "no"}],
+        "quests": [{"id": "t0", "removedFromGame": True}, {"id": "t1"}],
     },
-    "no flags at all": quest_list(),
+    "no quests": {"schemaVersion": 1},
+    "empty list": quest_list(),
+    "quests not a list": {"schemaVersion": 1, "removed": {"t0": {}}},
+    "quest not an object": {"schemaVersion": 1, "removed": ["t0"]},
+    "quest without id": {"schemaVersion": 1, "removed": [{"name": "t0"}]},
     "removes too much": quest_list("t0", "t1", "t2", "t3"),
 }
 ERRORS = {
@@ -124,7 +121,7 @@ class RemovedQuests(unittest.TestCase):
                 self.assertEqual(json.loads(self.cache.read_text()), OLD)
 
     def test_bad_copy_is_never_used_however_fresh(self):
-        for name, copy in {**BAD, "cut short": '{"schemaVersion": 2, "qu'}.items():
+        for name, copy in {**BAD, "cut short": '{"schemaVersion": 1, "re'}.items():
             with self.subTest(name):
                 self.save(copy)
                 self.answer = GOOD

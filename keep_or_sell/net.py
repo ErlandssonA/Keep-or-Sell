@@ -1,5 +1,5 @@
-"""HTTP for the four services the app talks to: tarkov.dev, the list of
-removed quests, TarkovTracker and GitHub Releases."""
+"""HTTP for the three services the app talks to: tarkov.dev, TarkovTracker and
+GitHub (the list of removed quests, and releases)."""
 
 import queue
 import threading

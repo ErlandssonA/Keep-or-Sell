@@ -146,11 +146,15 @@ refresh every 15 minutes, or with **Refresh prices**.
   need: if a quest needs 2 and you have 3, the third is marked to sell.
   "Hand over any one of these 10 items" objectives never block a sale.
 - **Removed quests**: tarkov.dev still lists some quests that are no longer in
-  the game. The app skips those that
-  [blended-tarky-api](https://github.com/szepiz/tarkov-quest-data) marks as
-  removed, in both modes. It checks that list every 6 hours and uses its last
-  good copy when the site is down. Without any copy, or if the list looks wrong,
-  all quests count and the app says so.
+  the game. The app skips those that the
+  [Escape from Tarkov Wiki](https://escapefromtarkov.fandom.com) marks as
+  removed, in both modes. A
+  [daily job](.github/workflows/removed-quests.yml) in this repository turns
+  the wiki's notices into
+  [one small list](https://github.com/ErlandssonA/Keep-or-Sell/blob/data/removed-quests.json).
+  The app checks that list every 6 hours and uses its last good copy when it
+  can't be reached. Without any copy, or if the list looks wrong, all quests
+  count and the app says so.
 - **Found in raid**: the app looks for the game's FIR checkmark. A copy that is
   clearly not FIR is not kept for a need that requires FIR. When unsure, it
   keeps the item.
@@ -229,9 +233,9 @@ one. Use it at your own risk.
 - Draws its own separate, transparent, click-through window on top of the game.
 - Downloads public data: prices, quests and icons from tarkov.dev
   (`json.tarkov.dev` and `assets.tarkov.dev`), and the list of removed quests
-  from `szepiz.github.io`. If you set a token, it reads your progress from
-  `api.tarkovtracker.org`. It looks for updates on GitHub. Nothing else is sent
-  anywhere.
+  from this repository (`raw.githubusercontent.com`). If you set a token, it
+  reads your progress from `api.tarkovtracker.org`. It looks for updates on
+  GitHub. Nothing else is sent anywhere.
 
 ### What it never does
 
@@ -296,7 +300,8 @@ it sends nothing about you. There is no telemetry.
    matched against tarkov.dev's trader prices (within 3%) to shortlist items,
    and the icon decides between them.
 8. Prices, quests and hideout data come from the tarkov.dev JSON API, the list of
-   removed quests from blended-tarky-api, and progress from the TarkovTracker API.
+   removed quests from this repository's `data` branch, and progress from the
+   TarkovTracker API.
 
 ## Run from source
 
@@ -319,6 +324,9 @@ Where things live in `keep_or_sell/`:
 | `storage.py` | Settings and everything else kept on disk |
 | `win32.py` | Hotkey, click-through overlay and DPI setup |
 | `update.py` | One-click updates from GitHub Releases |
+
+The list of removed quests is made outside the app, by
+`.github/scripts/removed_quests.py`.
 
 Run the tests with `python -m unittest discover -s tests`, and lint with
 `ruff check .` and `ruff format --check .`. GitHub runs the same checks on
@@ -345,10 +353,9 @@ Found a security problem? Please report it privately instead, as
 - Inspired by [RatScanner](https://github.com/RatScanner/RatScanner); the item
   background colors follow [RatStash](https://github.com/RatScanner/RatStash).
 - Item data, prices and icons: [tarkov.dev](https://tarkov.dev).
-- Removed quests: [blended-tarky-api](https://github.com/szepiz/tarkov-quest-data),
-  with data from the
+- Removed quests: the
   [Escape from Tarkov Wiki](https://escapefromtarkov.fandom.com) contributors,
-  licensed [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/).
+  licensed [CC BY-NC-SA](https://www.fandom.com/licensing).
 - Quest and hideout progress: [TarkovTracker](https://tarkovtracker.org).
 - Offline text reading: [RapidOCR](https://github.com/RapidAI/RapidOCR).
 
