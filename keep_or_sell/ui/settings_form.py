@@ -24,6 +24,7 @@ class SettingsForm(ttk.Frame):
         self.flea_gain = tk.IntVar(value=s["flea_min_gain"])
         self.ammo = tk.StringVar(value=AMMO_LABELS.get(s["ammo_keep"], "Good"))
         self.intel = tk.BooleanVar(value=bool(s["intel_center_3"]))
+        self.remember = tk.BooleanVar(value=bool(s["remember_scans"]))
         # by trader name, which the game data gives once it is loaded
         self.excluded = {
             name: tk.BooleanVar(value=True) for name in s["excluded_traders"]
@@ -86,6 +87,16 @@ class SettingsForm(ttk.Frame):
         ttk.Button(self, text="Save settings", command=on_save).grid(
             row=2, column=6, sticky="w", pady=3
         )
+        row = ttk.Frame(self)
+        row.grid(row=3, column=0, columnspan=7, sticky="w", pady=3)
+        ttk.Checkbutton(
+            row, text="Remember earlier scans (experimental)", variable=self.remember
+        ).pack(side="left")
+        ttk.Label(
+            row,
+            text="Can be wrong: check your other copies before you sell.",
+            style="Muted.TLabel",
+        ).pack(side="left", padx=(8, 0))
 
     def _field(self, row: int, col: int, text: str, widget: tk.Widget):
         ttk.Label(self, text=text, style="Muted.TLabel").grid(
@@ -153,5 +164,6 @@ class SettingsForm(ttk.Frame):
             "ammo_keep": {v: k for k, v in AMMO_LABELS.items()}[self.ammo.get()],
             "excluded_traders": self._excluded(),
             "intel_center_3": self.intel.get(),
+            "remember_scans": self.remember.get(),
             **numbers,
         }

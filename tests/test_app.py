@@ -72,6 +72,7 @@ class Races(unittest.TestCase):
         a.hotkey, a.hotkey_problem = mock.Mock(), ""
         a.status, a.form, a.overlay = mock.Mock(), mock.Mock(), mock.Mock()
         a.memory, a.remembered = app_module.Memory(), mock.Mock()
+        a.memory_bar = mock.Mock()
         a._show_scan = mock.Mock()
         self.warnings = []
         a.warnings = []
@@ -253,6 +254,27 @@ class Races(unittest.TestCase):
         self.assertEqual(a._show_scan.call_args.args[3], ["advice"])
         seen.advise.assert_called_once()
         self.assertIsNot(a.memory, seen)
+
+    def test_scans_are_only_remembered_if_the_user_wants_that(self):
+        self.assertFalse(DEFAULTS["remember_scans"])
+        self.ready()
+        a = self.app
+        a.memory = mock.Mock(__len__=lambda _: 3, lined_up=True)
+        with mock.patch.object(app_module.vision, "read_stash") as read_stash:
+            for on in (False, True):
+                self.save(remember_scans=on)
+                seen = a.memory = mock.Mock(__len__=lambda _: 3, lined_up=True)
+                self.settle()
+                grab, *args = self.start_scan()
+                grab(*args)
+                self.settle()
+                stash = seen.advise.call_args.args[2]
+                self.assertIs(stash, read_stash.return_value if on else None)
+                if on:
+                    self.assertEqual(a.memory_bar.method_calls[-1][0], "pack")
+        self.save(remember_scans=False)
+        self.assertIsNot(a.memory, seen)  # cleared
+        self.assertEqual(a.memory_bar.method_calls[-1][0], "pack_forget")
 
     def test_mode_and_token_changes_clear_the_memory_but_refreshes_do_not(self):
         self.ready()

@@ -27,6 +27,7 @@ DEFAULTS = {
     "quest_max_level": MAX_LEVEL,
     "excluded_traders": [],  # names of traders the advice never sells to
     "intel_center_3": False,  # used when there is no TarkovTracker progress
+    "remember_scans": False,  # count needs across stash scans, see memory.py
 }
 
 log = logging.getLogger(__name__)

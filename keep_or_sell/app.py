@@ -119,10 +119,17 @@ class App:
     def _build_footer(self):
         bar = ttk.Frame(self.root, padding=(12, 0, 12, 6))
         bar.pack(side="bottom", fill="x")
-        ttk.Button(bar, text="Clear", command=self._clear_memory).pack(side="left")
+        # only packed while the app remembers scans
+        self.memory_bar = ttk.Frame(bar)
+        ttk.Button(self.memory_bar, text="Clear", command=self._clear_memory).pack(
+            side="left"
+        )
         self.remembered = tk.StringVar()
         ttk.Label(
-            bar, textvariable=self.remembered, style="Muted.TLabel", padding=(8, 0)
+            self.memory_bar,
+            textvariable=self.remembered,
+            style="Muted.TLabel",
+            padding=(8, 0),
         ).pack(side="left")
         self._show_memory()
         link = ttk.Label(
@@ -159,6 +166,8 @@ class App:
         old = dict(self.settings)
         self.settings.update(changes)
         storage.save_settings(self.settings)
+        if old["remember_scans"] != self.settings["remember_scans"]:
+            self._forget()
         # without one, try again: the other app may have let go of the key
         if old["hotkey"] != self.settings["hotkey"] or not self.hotkey:
             self._start_hotkey()
@@ -349,7 +358,9 @@ class App:
             dets = [
                 d for d in vision.scan(shot, self.index) if d.item_id in adv.game.items
             ]
-            stash = vision.read_stash(shot, self.index, dets)
+            # without the stash's position, only the items on screen count
+            remember = s["remember_scans"]
+            stash = vision.read_stash(shot, self.index, dets) if remember else None
             advice = memory.advise(adv, dets, stash, time.monotonic())
             self._learn(shot, dets)
             seconds = time.time() - started
@@ -398,6 +409,10 @@ class App:
         self._show_memory()
 
     def _show_memory(self):
+        if self.settings["remember_scans"]:
+            self.memory_bar.pack(side="left")
+        else:
+            self.memory_bar.pack_forget()
         n = len(self.memory)
         self.remembered.set(f"{n} items remembered" if n else "Nothing remembered")
 
