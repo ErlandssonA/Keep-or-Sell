@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 import re
 import threading
+from difflib import SequenceMatcher
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -23,6 +24,7 @@ if TYPE_CHECKING:
 MIN_CONFIDENCE = 0.8  # weaker reads are treated as no text at all
 NAME_BOX = (1, 1, S, 16)  # (x0, y0, x1, y1) within a cell: the top label row
 COUNT_BOX = (S - 30, S - 14, S - 1, S - 1)  # bottom right: the stack size
+SAME_NAME = 0.5  # misread names were 0.6 alike or more, wrong items below 0.45
 STACK_CONFIDENCE = 0.9  # a wrong stack size is worse than none
 # The recognizer pads strips to this width. Stack sizes are short: padded less
 # they read over twice as fast, and no worse.
@@ -158,3 +160,18 @@ def items_named(index: IconIndex, text: str, wide: bool) -> list:
         if (text in name if wide else name.startswith(text))
         for icon in icons
     ]
+
+
+def other_name(text: str, name: str, wide: bool) -> bool:
+    """Whether the text read on an item is too different to be its name.
+
+    Like in items_named, the name can be cut, and a wide item's cell can hold
+    any part of it. Short fragments say nothing.
+    """
+    if len(text) < 3 or not name:
+        return False
+    starts = range(max(1, len(name) - len(text) + 1)) if wide else (0,)
+    return all(
+        SequenceMatcher(None, text, name[i : i + len(text)]).ratio() < SAME_NAME
+        for i in starts
+    )

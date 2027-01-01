@@ -10,9 +10,10 @@ from three sources:
   shown on it.
 
 All candidates get a full template match, and the evidence decides: a read
-name wins, then a fitting price or an icon learned from the player's game,
-and only then a strong icon match alone. The chosen item's cells are marked
-taken, so the cells it covers are not tried again.
+name wins, and a name that fits no item rules out all but dogtags, which show
+a player's name. Then comes a fitting price or an icon learned from the
+player's game, and only then a strong icon match alone. The chosen item's cells
+are marked taken, so the cells it covers are not tried again.
 """
 
 from concurrent.futures import ThreadPoolExecutor
@@ -34,7 +35,7 @@ from .matcher import (
     similarity,
     turned,
 )
-from .text import items_named, read_labels, read_stacks
+from .text import items_named, other_name, read_labels, read_stacks
 
 MAX_SLOTS = 6  # largest item side tried; bigger items are rare loot
 VERIFY = 6  # candidates per source that get a full template match
@@ -44,6 +45,8 @@ PRICE_MIN = 0.55  # needed when the trader's price fits the item
 LEARNED_MIN = 0.6  # needed against an icon learned from the player's game
 PRICE_TIE = 0.15  # a fitting price outweighs a slightly better icon match
 EMPTY_GAP = 0.12  # an item must match this much better than empty cells
+# tarkov.dev's largest stack can be behind the game: 70 for 9x39, which has 80
+STACK_SLACK = 1.5
 EDGE_DRAWN = 0.85  # a cell side at least this drawn is a grid line
 EDGE_MISSING = 0.15  # one at most this drawn is covered by an item
 
@@ -188,7 +191,7 @@ def scan(
                     stacks[r + cand.hs - 1, c + cand.ws - 1] = item
         # only these: a magazine's rounds or an item's uses look like a stack size
         for cell, n in read_stacks(screen, cols, rows, scale, stacks).items():
-            if n <= index.max_stack[stacks[cell].item_id]:
+            if n <= index.max_stack[stacks[cell].item_id] * STACK_SLACK:
                 stacks[cell].count = n
     return _dedupe(found)
 
@@ -209,10 +212,25 @@ def _identify(img, grid: _Grid, r, c, index, sizes, threshold):
     scores = _pool.map(lambda cand: match_candidate(img, x, y, cand, index), tried)
     scored = list(zip(scores, tried))
 
+    def empty_score(cand: Candidate) -> float:
+        return match(img, x, y, cand.ws, cand.hs, empty_cells(cand.ws, cand.hs), False)
+
     named = [s for s in scored if s[1] in by_name]
     if named and max(named)[0] >= NAME_MIN:
         score, cand = max(named)
-        return score, cand, True
+        # a modded weapon can leave its name over a cell that looks empty
+        return (score, cand, True) if score > empty_score(cand) else None
+
+    def wrong_name(cand: Candidate) -> bool:
+        item_id = index.ids[cand.size][cand.pos]
+        text = grid.names[r][c + cand.ws - 1]
+        return item_id not in index.dogtags and other_name(
+            text, index.names[item_id], cand.ws > 1
+        )
+
+    scored = [s for s in scored if not wrong_name(s[1])]
+    if not scored:
+        return None
 
     def name_elsewhere(cand: Candidate) -> bool:
         # a known name in this candidate's top right cell that did not match
@@ -238,8 +256,7 @@ def _identify(img, grid: _Grid, r, c, index, sizes, threshold):
     if score < threshold or name_elsewhere(cand):
         return None
     # small, mostly transparent icons match empty cells well too
-    empty = match(img, x, y, cand.ws, cand.hs, empty_cells(cand.ws, cand.hs), False)
-    if score - empty < EMPTY_GAP:
+    if score - empty_score(cand) < EMPTY_GAP:
         return None
     return score, cand, False
 

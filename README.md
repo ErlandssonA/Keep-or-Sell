@@ -317,7 +317,8 @@ release number to offer updates; it sends nothing about you. There is no telemet
    item's size. Items whose name was read are compared by icon (template
    matching against tarkov.dev icons drawn the way the game draws them) to
    pick the right variant. Without a name, only a strong icon match that also
-   beats an empty cell counts.
+   beats an empty cell counts. A name that fits no item leaves it unmarked,
+   unless it looks like a dogtag: those show a player's name.
 6. Items found by name are cut out of the screenshot and saved locally, so
    later scans compare against your game's own icons.
 7. On a trader's Sell screen, each item shows the trader's price at its top
@@ -325,7 +326,7 @@ release number to offer updates; it sends nothing about you. There is no telemet
    matched against tarkov.dev's trader prices (within 3%) to shortlist items,
    and the icon decides between them.
 8. Items that stack, such as ammo, get their stack size read at the bottom right
-   on every screen. It must be certain and no more than tarkov.dev's maximum
+   on every screen. It must be certain and not far above tarkov.dev's maximum
    stack. Rounds in a magazine and uses left are never read as a stack.
 9. Prices, quests and hideout data come from the tarkov.dev JSON API, the list of
    removed quests from this repository's `data` branch, and progress from the
