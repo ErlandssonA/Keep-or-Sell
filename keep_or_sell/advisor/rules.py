@@ -83,7 +83,8 @@ class Advisor:
 
         Each copy uses up one unit of an open need, so the third copy of an
         item a quest needs twice is free to sell. A copy that is surely not
-        found in raid only fills needs that don't ask for found in raid.
+        found in raid only fills needs that don't ask for found in raid, and
+        one that may be is used after those that surely are.
         """
         left_fir: dict[str, int] = defaultdict(int)
         left_any: dict[str, int] = defaultdict(int)
@@ -91,8 +92,10 @@ class Advisor:
             for n in needs:
                 (left_fir if n.fir else left_any)[item_id] += n.count
 
-        out = []
-        for item_id, fir in scanned:
+        out: list[Advice | None] = [None] * len(scanned)
+        # unsure copies last: one that surely is found in raid goes first
+        for n in sorted(range(len(scanned)), key=lambda n: scanned[n][1] is None):
+            item_id, fir = scanned[n]
             item = self.game.items[item_id]
             trader, trader_price, flea_net, flea_level = self.price(item)
             usable_flea = flea_net if self.level >= flea_level else 0
@@ -144,7 +147,7 @@ class Advisor:
                 a.action, a.where, a.price = Action.TRADER, trader, trader_price
             elif usable_flea > 0:
                 a.action, a.where, a.price = Action.FLEA, "Flea", usable_flea
-            out.append(a)
+            out[n] = a
         return out
 
     def _flea_pays(self, gain: int, trader_price: int, levels: int) -> bool:
