@@ -22,7 +22,7 @@ ACTION_ORDER = [Action.KEEP, Action.FLEA, Action.TRADER, Action.NONE, Action.MON
 
 
 class Results:
-    """One row per item, action and FIR need, with copies counted in Qty.
+    """One row per item, action and FIR need. Qty counts every unit in a stack.
 
     Clicking a heading sorts by that column, clicking it again reverses.
     """
@@ -98,9 +98,11 @@ class Results:
             groups.values(),
             key=lambda g: (rank[g[0].action], g[0].name.casefold(), g[0].item_id),
         ):
-            a, qty = group[0], len(group)
+            a, qty = group[0], sum(a.count for a in group)
+            spare = sum(a.spare for a in group)
             selling = a.action in (Action.FLEA, Action.TRADER)
             why_kept = a.where if a.action == Action.KEEP else ""
+            needed_for = need_summary(a.needs) or why_kept
             t.insert(
                 "",
                 "end",
@@ -110,17 +112,20 @@ class Results:
                     a.action.title(),
                     "Yes" if a.requires_fir else "No",
                     a.where if selling else "",
-                    rub(a.price),
-                    rub(a.price * qty),
-                    rub(a.per_slot),
-                    need_summary(a.needs) or why_kept,
+                    rub(a.price // a.count),
+                    rub(a.price // a.count * qty),
+                    rub(a.per_slot * qty // a.count // len(group)),
+                    f"{needed_for} ({spare} to spare)" if spare else needed_for,
                 ),
                 tags=(a.action,),
             )
         self.rows = list(t.get_children())
 
     def _sum_up(self, advice: list[Advice]):
-        """E.g. "Sell 61 for 350 625 ₽   (Mechanic 145 498, Flea 101 663)   Keep 31"."""
+        """E.g. "Sell 61 for 350 625 ₽   (Mechanic 145 498, Flea 101 663)   Keep 31".
+
+        A stack counts as one item, with its full value.
+        """
         by_buyer: dict[str, list[int]] = {}  # buyer -> [items, roubles]
         for a in advice:
             if a.action in (Action.FLEA, Action.TRADER):

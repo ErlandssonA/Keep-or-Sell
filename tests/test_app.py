@@ -38,7 +38,9 @@ class Races(unittest.TestCase):
                 game=game,
                 progress=progress,
                 level=settings["player_level"],
-                advise=lambda scanned: [(game.mode, i) for i, _ in scanned],
+                advise=lambda scanned, counts: [
+                    (game.mode, i, n) for (i, _), n in zip(scanned, counts)
+                ],
             )
 
         for target, name, new in (
@@ -76,7 +78,10 @@ class Races(unittest.TestCase):
         return SHOT
 
     def scan(self, shot, index):
-        return [SimpleNamespace(item_id=i, fir=None) for i in ("bolts", "new item")]
+        return [
+            SimpleNamespace(item_id=i, fir=None, count=n)
+            for i, n in (("bolts", 7), ("new item", 1))
+        ]
 
     def run_thread(self):
         """Run the oldest waiting thread, then apply its events."""
@@ -181,7 +186,7 @@ class Races(unittest.TestCase):
         _, corner, dets, advice, _ = self.app._show_scan.call_args.args
         self.assertEqual(corner, (-1920, 60))
         self.assertEqual([d.item_id for d in dets], ["bolts"])
-        self.assertEqual(advice, [("regular", "bolts")])
+        self.assertEqual(advice, [("regular", "bolts", 7)])
 
     def test_scan_is_dropped_after_a_mode_change(self):
         for when in ("before the screenshot", "while scanning"):

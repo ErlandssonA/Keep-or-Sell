@@ -305,7 +305,9 @@ class App:
             dets = [
                 d for d in vision.scan(shot, self.index) if d.item_id in adv.game.items
             ]
-            advice = adv.advise([(d.item_id, d.fir) for d in dets])
+            advice = adv.advise(
+                [(d.item_id, d.fir) for d in dets], [d.count for d in dets]
+            )
             self._learn(shot, dets)
             seconds = time.time() - started
             self.events.put(("scanned", s, shot, corner, dets, advice, seconds))

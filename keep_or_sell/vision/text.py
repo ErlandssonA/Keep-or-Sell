@@ -23,6 +23,11 @@ if TYPE_CHECKING:
 MIN_CONFIDENCE = 0.8  # weaker reads are treated as no text at all
 NAME_BOX = (1, 1, S, 16)  # (x0, y0, x1, y1) within a cell: the top label row
 COUNT_BOX = (S - 30, S - 14, S - 1, S - 1)  # bottom right: the stack size
+STACK_CONFIDENCE = 0.9  # a wrong stack size is worse than none
+# The recognizer pads strips to this width. Stack sizes are short: padded less
+# they read over twice as fast, and no worse.
+WIDTH, STACK_WIDTH = 320, 160
+_STACK = re.compile(r"[1-9][0-9]{0,2}")
 # A trader price such as "₽3840"; the ruble sign often reads as a letter.
 _PRICE = re.compile(r"\D{0,2}(\d{2,})")
 _LOOKALIKES = str.maketrans("OIL", "011")  # the game font's ambiguous glyphs
@@ -58,8 +63,19 @@ def load_reader():
     return _recognizer
 
 
-def _read_cells(screen, cols, rows, scale, box) -> list[list[str]]:
+def _read_cells(
+    screen,
+    cols,
+    rows,
+    scale,
+    box,
+    only=None,
+    confidence=MIN_CONFIDENCE,
+    width=WIDTH,
+) -> list[list[str]]:
     """Text in the same box of every cell, as texts[row][col]; "" if none.
+
+    only limits it to these (row, col) cells.
 
     cols and rows are cell spans at base scale; screen is full resolution,
     so the text is read sharp rather than from the downscaled image.
@@ -75,6 +91,8 @@ def _read_cells(screen, cols, rows, scale, box) -> list[list[str]]:
     for r, (y, _) in enumerate(rows):
         y0, y1 = round((y + by0) * scale), round((y + by1) * scale)
         for c, (x, _) in enumerate(cols):
+            if only is not None and (r, c) not in only:
+                continue
             x0, x1 = round((x + bx0) * scale), round((x + bx1) * scale)
             strip = screen[y0:y1, x0:x1]
             if strip.size and strip.max() > 150:  # game text is light; skip blanks
@@ -82,9 +100,10 @@ def _read_cells(screen, cols, rows, scale, box) -> list[list[str]]:
                 cells.append((r, c))
     if strips:
         with _lock:
+            recognize.rec_image_shape = [3, 48, width]
             out = recognize(TextRecInput(img=strips))
-        for (r, c), text, confidence in zip(cells, out.txts, out.scores):
-            if confidence >= MIN_CONFIDENCE:
+        for (r, c), text, score in zip(cells, out.txts, out.scores):
+            if score >= confidence:
                 texts[r][c] = text.replace(" ", "")
     return texts
 
@@ -108,6 +127,14 @@ def read_labels(screen: np.ndarray, cols, rows, scale: float):
     bottom = _read_cells(screen, cols, rows, scale, COUNT_BOX)
     counts = [[int(t) if t.isdigit() and int(t) else 1 for t in row] for row in bottom]
     return names, prices, counts
+
+
+def read_stacks(screen: np.ndarray, cols, rows, scale: float, cells) -> dict:
+    """Stack sizes by (row, col), for those of cells where one is certain."""
+    texts = _read_cells(
+        screen, cols, rows, scale, COUNT_BOX, cells, STACK_CONFIDENCE, STACK_WIDTH
+    )
+    return {(r, c): int(t) for r, c in cells if _STACK.fullmatch(t := texts[r][c])}
 
 
 def items_named(index: IconIndex, text: str, wide: bool) -> list:

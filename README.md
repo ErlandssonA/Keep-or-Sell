@@ -110,7 +110,8 @@ value per slot and what needs them. **Needs FIR** says **Yes** when those copies
 are kept for a need that asks for found in raid. Keeps come first, then sales,
 each by name. Click a column heading to sort by it, and again to reverse; the
 order stays for the next scans. The line above the list shows how much you get
-per trader.
+per trader. A stack of ammo counts with all its rounds: in **Qty**, in the values
+and on the overlay. Only the number of items to sell or keep counts it as one.
 
 If something is missing, such as your TarkovTracker progress, an amber message
 above the list says what and what to do about it, until it is solved.
@@ -144,7 +145,9 @@ as open. Prices refresh every 15 minutes, or with **Refresh prices**.
 - **Quests and hideout**: hand-over and plant objectives from tarkov.dev, minus
   what TarkovTracker says you already did. Each copy on screen fills one open
   need: if a quest needs 2 and you have 3, the third is marked to sell.
-  "Hand over any one of these 10 items" objectives never block a sale.
+  "Hand over any one of these 10 items" objectives never block a sale. A stack
+  fills as many as it has, and is kept whole if only part of it is needed: the
+  list then shows how many are left over, such as `40x Quest (20 to spare)`.
 - **Removed quests**: tarkov.dev still lists some quests that are no longer in
   the game. The app skips those that the
   [Escape from Tarkov Wiki](https://escapefromtarkov.fandom.com) marks as
@@ -210,7 +213,8 @@ you pick another mode.
 
 ## Limits
 
-- Values are per item. Stacks of ammo show the price of one round.
+- A stack size that can't be read for certain counts as one, so its value is
+  then too low. Stacks of money are not counted.
 - Assembled weapons are usually not recognized, since their icon depends on
   the attachments. Unknown items are left unmarked rather than guessed.
 - Items with the same short name and a similar icon (some magazine variants)
@@ -313,7 +317,10 @@ it sends nothing about you. There is no telemetry.
    left and the stack size at its bottom right. Price divided by stack size is
    matched against tarkov.dev's trader prices (within 3%) to shortlist items,
    and the icon decides between them.
-8. Prices, quests and hideout data come from the tarkov.dev JSON API, the list of
+8. Items that stack, such as ammo, get their stack size read at the bottom right
+   on every screen. It must be certain and no more than tarkov.dev's maximum
+   stack. Rounds in a magazine and uses left are never read as a stack.
+9. Prices, quests and hideout data come from the tarkov.dev JSON API, the list of
    removed quests from this repository's `data` branch, and progress from the
    TarkovTracker API.
 

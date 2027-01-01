@@ -234,6 +234,39 @@ class Advise(unittest.TestCase):
         # nuts: flea beats the trader by ~3.3k, under 5k per level to go
         self.assertEqual(advise(13, "nuts").action, "TRADER")
 
+    def test_a_stack_has_the_value_of_all_its_units(self):
+        a = self.adv.advise([("big", None)], [3])[0]
+        self.assertEqual((a.action, a.price, a.per_slot), ("TRADER", 30000, 7500))
+        # one unit gains about 3.3k on the flea, two gain more than the 5k margin
+        one, two = self.adv.advise([("nuts", None)] * 2, [1, 2])
+        self.assertEqual((one.action, one.price), ("TRADER", 4000))
+        unit = 8000 - flea_fee(8000, 5000, 0.05, 0.05)
+        self.assertEqual((two.action, two.price), ("FLEA", 2 * unit))
+        self.assertAlmostEqual(
+            flea_fee(8000 * 60, 5000 * 60, 0.05, 0.05), 60 * (8000 - unit), delta=60
+        )
+
+    def test_units_of_a_stack_fill_needs(self):
+        def advise(*stacks):
+            return Advisor(g, None).advise(
+                [("cheap", fir) for fir, _ in stacks], [n for _, n in stacks]
+            )
+
+        g = game()
+        need = g.tasks["t-open"]["objectives"][2]
+        need |= {"items": ["cheap"], "count": 100}
+        out = advise((False, 60), (False, 60), (False, 60))
+        self.assertEqual([a.action for a in out], ["KEEP", "KEEP", "TRADER"])
+        self.assertEqual([a.spare for a in out], [0, 20, 0])
+        need["foundInRaid"] = True
+        fir = {"id": "o9", "type": "giveItem", "items": ["cheap"], "count": 30}
+        g.tasks["t-open"]["objectives"].append(fir)
+        # 100 found in raid and 30 of any kind: a stack can fill both
+        out = advise((False, 20), (True, 60), (True, 60))
+        self.assertEqual([a.action for a in out], ["KEEP"] * 3)
+        self.assertEqual([a.requires_fir for a in out], [False, True, True])
+        self.assertEqual([a.spare for a in out], [0, 0, 10])
+
     def test_labels(self):
         keep, flea = self.adv.advise([("bolts", True), ("bolts", True)])
         self.assertEqual(advisor.label(keep), ("KEEP Quest", "Open task"))
