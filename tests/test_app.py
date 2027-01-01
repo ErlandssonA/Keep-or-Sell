@@ -26,6 +26,7 @@ class Races(unittest.TestCase):
         self.loads = []  # (mode, force) of every GameData
         self.broken = set()  # modes that fail to load
         self.game_warning = ""
+        self.needs = {"bolts": 2}
 
         def game_data(mode, force):
             self.loads.append((mode, force))
@@ -40,6 +41,7 @@ class Races(unittest.TestCase):
                 game=game,
                 progress=progress,
                 level=settings["player_level"],
+                needs=self.needs,
                 advise=lambda scanned, counts, *_: [
                     (game.mode, i, n) for (i, _), n in zip(scanned, counts)
                 ],
@@ -225,6 +227,14 @@ class Races(unittest.TestCase):
         self.settle()
         self.assertIs(self.app.memory, before)
         self.save(mode="pve")
+        self.settle()
+        self.assertIsNot(self.app.memory, before)
+
+    def test_handing_in_items_clears_the_memory(self):
+        self.ready()
+        before = self.app.memory
+        self.needs = {"bolts": 1}
+        self.app._load(force=True)
         self.settle()
         self.assertIsNot(self.app.memory, before)
 

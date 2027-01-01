@@ -269,9 +269,11 @@ class App:
 
     def _use(self, s: dict, game, progress, adv, warnings: list[str]):
         """Advise with a finished load from now on."""
-        self.game, self.progress, self.advisor = game, progress, adv
-        if self.source != _source(s):  # another stash, or other needs
+        # Another stash, or items were handed in. Those would still count as seen
+        # elsewhere, and a copy that is needed for something else be sold.
+        if self.source != _source(s) or self.advisor.needs != adv.needs:
             self._forget()
+        self.game, self.progress, self.advisor = game, progress, adv
         self.source = _source(s)
         self.index.set_prices(game.items)
         self.form.set_traders(game)

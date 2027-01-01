@@ -140,9 +140,9 @@ Grenadier`, and so does the overlay if it fits: `2 elsewhere`.
   on screen count.
 - The bottom left shows how many items are remembered. Press **Clear** there to
   start over, for example after you sorted the stash. The memory also clears when
-  you change the mode or token, when the app sees that the stash was sorted, and
-  when you close the app. Items are forgotten 30 minutes after they were last
-  seen.
+  you change the mode or token, when your needs change because you finished a
+  quest or hideout level, when the app sees that the stash was sorted, and when
+  you close the app. Items are forgotten 30 minutes after they were last seen.
 
 If something is missing, such as your TarkovTracker progress, or another app
 uses your hotkey, an amber message above the list says what and what to do about
