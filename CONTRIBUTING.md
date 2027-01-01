@@ -71,6 +71,7 @@ Types: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci` and
 
 The type also sets the label: `feat` gets `enhancement`, `fix` and `perf` get
 `bug`, and `docs` gets `documentation`. Change the title and the label follows.
+Pull requests from forks are not labeled automatically; a maintainer does that.
 
 If players will notice your change, say how under **What's new** in the
 description, in plain words and one short bullet per change. It goes into the
