@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from keep_or_sell import vision
 from keep_or_sell.vision import S
-from keep_or_sell.vision.text import items_named, read_stacks
+from keep_or_sell.vision.text import items_named, other_name, read_stacks
 
 ICONS = {"a": (1, 1), "b": (1, 1), "c": (2, 1), "d": (1, 2), "e": (2, 2)}
 # (item, col, row, rotated)
@@ -156,6 +156,7 @@ class Stacks(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
         most = {"PS": 60, "GPCOIN": 500, "MAG": 1, "MEDKIT": 1, "ROUBLES": 1_000_000}
         prices = {"PS": 96, "MAG": 2400}
         self.items, self.icons = {}, {}
@@ -166,7 +167,7 @@ class Stacks(unittest.TestCase):
             self.items[k] = {"types": [], "shortName": k, "stackMaxSize": size}
             if k in prices:
                 self.items[k]["sellToTrader"] = [{"priceRUB": prices[k]}]
-        self.index = vision.IconIndex(Path(folder.name), self.items)
+        self.index = vision.IconIndex(self.folder, self.items)
 
     def draw(self, cells, scale):
         """A grid of 10 x 2 cells at scale, holding the items of cells."""
@@ -213,6 +214,49 @@ class Stacks(unittest.TestCase):
                     if name == "stash":
                         marks = [fir for *_, fir, _ in cells[:3]]
                         self.assertEqual([d.fir for d in dets[:3]], marks)
+
+    def test_an_unknown_name_rules_out_all_but_dogtags(self):
+        dogtag = self.items["MEDKIT"]
+        dogtag["categories"] = [vision.icons.DOGTAGS]
+        small = np.zeros_like(self.icons["MAG"])  # almost an empty cell
+        cv2.circle(small, (30, 30), 5, (40, 40, 40, 255), -1)
+        cv2.imwrite(str(self.folder / "M1A.png"), small)
+        self.items["M1A"] = {"types": [], "shortName": "M1A"}
+        index = vision.IconIndex(self.folder, self.items)
+        cells = [
+            ("MAG", "Somebody", "", False, 1),  # not a magazine, whatever it is
+            ("PS", "", "", False, 1),  # no name read: the icon decides
+            ("GPCOIN", "GPcojm", "", False, 1),  # misread
+            ("MEDKIT", "Somebody", "", False, 1),
+            (None, "M1A", "", False, 1),  # the end of a big modded weapon
+        ]
+        for learned in (False, True):
+            if learned:  # a coin that once looked like the dogtag
+                shot = self.draw([("MEDKIT", "", "", False, 1)], 1)
+                index.learn("GPCOIN", shot[20 : 21 + S, 20 : 21 + S])
+            for scale in (1, 4 / 3, 2):
+                with self.subTest(learned=learned, scale=scale):
+                    dets = vision.scan(self.draw(cells, scale), index, scale)
+                    self.assertEqual(
+                        sorted(
+                            (d.item_id, round((d.x / scale - 20) / S)) for d in dets
+                        ),
+                        [("GPCOIN", 2), ("MEDKIT", 3), ("PS", 1)],
+                    )
+
+    def test_other_name(self):
+        for text, name, wide, other in (
+            ("TG12", "xTG-12", False, False),  # the first letter not read
+            ("RU1E1", "Roler", False, False),
+            ("G0SHANRE", "Goshan reg. office", False, False),  # cut
+            ("SHAD0W", "Death Shadow", True, False),  # its end, in the last cell
+            ("SHAD0W", "Death Shadow", False, True),
+            ("S0MEB0DY", "Malboro", False, True),
+            ("TG12", "P22", False, True),
+            ("K4", "Relay", False, False),  # too short to tell
+        ):
+            with self.subTest(text=text, name=name, wide=wide):
+                self.assertIs(other_name(text, vision.norm_name(name), wide), other)
 
     def test_the_games_own_digits(self):
         """From the screenshot in the README, where labels hide some numbers."""

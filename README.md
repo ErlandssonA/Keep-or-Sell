@@ -310,7 +310,8 @@ it sends nothing about you. There is no telemetry.
    item's size. Items whose name was read are compared by icon (template
    matching against tarkov.dev icons drawn the way the game draws them) to
    pick the right variant. Without a name, only a strong icon match that also
-   beats an empty cell counts.
+   beats an empty cell counts. A name that fits no item leaves it unmarked,
+   unless it looks like a dogtag: those show a player's name.
 6. Items found by name are cut out of the screenshot and saved locally, so
    later scans compare against your game's own icons.
 7. On a trader's Sell screen, each item shows the trader's price at its top
