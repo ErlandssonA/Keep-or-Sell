@@ -27,6 +27,7 @@ from .ui.settings_form import SettingsForm
 from .win32 import Hotkey, dark_title_bar, game_monitor, setup_process
 
 REFRESH_MS = 15 * 60 * 1000  # tarkov.dev updates flea prices about this often
+UPDATE_CHECK_MS = 4 * 3600 * 1000  # GitHub allows 60 requests an hour
 POLL_MS = 50
 SCAN_DELAY_MS = 3000  # time to switch to the game after clicking Scan
 OVERLAY_HIDE_MS = 120  # lets the old overlay vanish before the screenshot
@@ -49,6 +50,7 @@ class App:
         self.busy = False  # loading or scanning; one at a time
         # the load to start when that is done: None, or its force argument
         self.reload: bool | None = None
+        self.updating = False  # downloading and installing a new version
         self.hotkey: Hotkey | None = None
         self.hotkey_problem = ""  # why there is none
         self.last_scan = None  # (screenshot, detections, advice), for debug saves
@@ -84,7 +86,7 @@ class App:
         self._load(force=False)
         root.after(POLL_MS, self._poll)
         root.after(REFRESH_MS, self._auto_refresh)
-        threading.Thread(target=self._check_update, daemon=True).start()
+        self._check_updates()
 
     def _build_toolbar(self):
         bar = ttk.Frame(self.root, padding=(12, 6))
@@ -362,6 +364,12 @@ class App:
 
     # updates ------------------------------------------------------------
 
+    def _check_updates(self):
+        """Look for a newer release now and every few hours from then on."""
+        if not self.updating:
+            threading.Thread(target=self._check_update, daemon=True).start()
+        self.root.after(UPDATE_CHECK_MS, self._check_updates)
+
     def _check_update(self):
         try:
             found = update.check()
@@ -372,6 +380,7 @@ class App:
             self.events.put(("update_found", *found))
 
     def _install_update(self, asset: dict):
+        self.updating = True
         self.update_button.state(["disabled"])
 
         def work():
@@ -448,12 +457,15 @@ class App:
         elif kind == "hotkey":
             self.on_hotkey()
         elif kind == "update_found":
+            if self.updating:
+                return  # found by a check that started before the install
             tag, asset = args
             self.update_button.configure(
                 text=f"Update to {tag}", command=lambda: self._install_update(asset)
             )
             self.update_button.pack(side="right")
         elif kind == "update_failed":
+            self.updating = False
             self.update_button.state(["!disabled"])
             self.status.set(args[0])
 

@@ -62,7 +62,7 @@ class Races(unittest.TestCase):
         a.events = queue.Queue()
         a.settings = dict(DEFAULTS)
         a.game = a.progress = a.advisor = a.source = a.index = a.reload = None
-        a.busy = False
+        a.busy = a.updating = False
         a.hotkey, a.hotkey_problem = mock.Mock(), ""
         a.status, a.form, a.overlay = mock.Mock(), mock.Mock(), mock.Mock()
         a._show_scan = mock.Mock()
@@ -338,6 +338,44 @@ class Races(unittest.TestCase):
             shows("Hotkey F7 is used", "no list")
             self.save(hotkey="F6")
             shows("no list")
+
+    def test_updates_are_checked_regularly_and_offered_on_one_button(self):
+        a, asset = self.app, {"name": "zip"}
+        button = a.update_button = mock.Mock()
+        with mock.patch.object(app_module.update, "check") as check:
+            check.return_value = ("v9", asset)
+            for _ in range(2):
+                a._check_updates()
+                a.root.after.assert_called_with(
+                    app_module.UPDATE_CHECK_MS, a._check_updates
+                )
+                self.settle()
+            texts = {c.kwargs["text"] for c in button.configure.mock_calls}
+            self.assertEqual(texts, {"Update to v9"})
+            button.reset_mock()
+            a.status.reset_mock()
+            check.side_effect = OSError("offline")
+            with self.assertLogs(app_module.log):
+                a._check_updates()
+                self.settle()
+            self.assertEqual((button.mock_calls, a.status.mock_calls), ([], []))
+
+    def test_no_update_check_while_installing(self):
+        a = self.app
+        a.update_button = mock.Mock()
+        a._check_updates()  # still running when the user clicks the button
+        a._install_update({"name": "zip"})
+        a.update_button.reset_mock()
+        a._check_updates()
+        self.assertEqual(len(self.threads), 2)
+        with mock.patch.object(app_module.update, "check", return_value=("v9", {})):
+            self.run_thread()
+        a.update_button.configure.assert_not_called()
+        failed = mock.patch.object(app_module.update, "install", side_effect=OSError)
+        with failed, self.assertLogs(app_module.log):
+            self.run_thread()
+        a._check_updates()
+        self.assertEqual(len(self.threads), 1)
 
 
 class Start(unittest.TestCase):

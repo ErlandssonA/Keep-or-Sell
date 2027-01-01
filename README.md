@@ -40,7 +40,7 @@ It only looks at your screen. It never touches the game: see
 Requirements: Windows (tested on Windows 11), the game in English.
 
 **Updates:** when a newer release is out, an **Update to vX.Y.Z** button
-shows up at the top right. Click it and the app downloads the new version,
+shows up at the top right. The app looks for one at start and every 4 hours. Click it and the app downloads the new version,
 checks it against the SHA-256 GitHub lists for the release, replaces itself
 in the same folder and restarts. Your settings, token and learned icons are
 kept: they live in `%LOCALAPPDATA%\KeepOrSell`, not in the app folder. If the new
@@ -279,8 +279,8 @@ Everything stays on your PC, in `%LOCALAPPDATA%\KeepOrSell`: settings,
 cached prices, item icons and the item crops the app learns from. Your
 TarkovTracker token is only sent to TarkovTracker to read your progress.
 Screenshots are kept only in memory, unless you press **Save debug image**.
-At start the app asks GitHub for the latest release number to offer updates;
-it sends nothing about you. There is no telemetry.
+At start and every 4 hours while it is open, the app asks GitHub for the latest
+release number to offer updates; it sends nothing about you. There is no telemetry.
 
 ## How it works
 
