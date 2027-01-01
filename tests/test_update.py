@@ -50,7 +50,43 @@ class UpdateTest(unittest.TestCase):
                 update.apply(0, app)
             self.assertEqual((app / "_internal" / "lib.txt").read_text(), "old")
             self.assertEqual((app / update.EXE).read_text(), "old")
-            popen.assert_called_once_with([str(app / update.EXE)])
+            popen.assert_called_once_with([str(app / update.EXE), update.FAILED])
+
+    def test_apply_tells_the_user_when_no_version_can_start(self):
+        rename = Path.rename
+
+        def locked(path, target):
+            if path.name == "_internal.old":
+                raise PermissionError("in use")
+            return rename(path, target)
+
+        for problem, started in (
+            ({"target": update, "attribute": "_wait", "return_value": False}, 0),
+            ({"target": Path, "attribute": "rename", "new": locked}, 0),
+            (
+                {
+                    "target": update.subprocess,
+                    "attribute": "Popen",
+                    "side_effect": PermissionError("blocked"),
+                },
+                1,
+            ),
+        ):
+            with (
+                self.subTest(problem["attribute"]),
+                tempfile.TemporaryDirectory() as t,
+                mock.patch.object(update.sys, "executable", str(Path(t) / "new/x")),
+                mock.patch.object(update, "_wait", return_value=True),
+                mock.patch.object(update.subprocess, "Popen"),
+                mock.patch.object(update, "_tell_cant_start") as tell,
+                self.assertLogs(update.log),
+                mock.patch.object(**problem),
+            ):
+                make_app(Path(t) / "app", "old")
+                (Path(t) / "new").mkdir()
+                update.apply(0, Path(t) / "app")
+                tell.assert_called_once_with()
+                self.assertEqual(update.subprocess.Popen.call_count, started)
 
 
 if __name__ == "__main__":

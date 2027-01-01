@@ -43,7 +43,9 @@ Requirements: Windows (tested on Windows 11), the game in English.
 shows up at the top right. Click it and the app downloads the new version,
 checks it against the SHA-256 GitHub lists for the release, replaces itself
 in the same folder and restarts. Your settings, token and learned icons are
-kept: they live in `%LOCALAPPDATA%\KeepOrSell`, not in the app folder.
+kept: they live in `%LOCALAPPDATA%\KeepOrSell`, not in the app folder. If the new
+version can't be put in place, for example because a file is in use, the old one
+starts again, says so and offers the download page.
 Versions before v0.2.4 have no updater, so update those by hand once.
 
 ### Check the download

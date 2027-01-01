@@ -4,7 +4,9 @@ Threads only start when a test says so, and no window is opened.
 """
 
 import queue
+import tempfile
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
@@ -336,6 +338,25 @@ class Races(unittest.TestCase):
             shows("Hotkey F7 is used", "no list")
             self.save(hotkey="F6")
             shows("no list")
+
+
+class Start(unittest.TestCase):
+    def test_only_a_start_by_the_failed_updater_tells_about_it(self):
+        for args, told in (([app_module.update.FAILED], True), ([], False)):
+            with (
+                self.subTest(args),
+                tempfile.TemporaryDirectory() as folder,
+                mock.patch.object(app_module.sys, "argv", ["app", *args]),
+                mock.patch.object(app_module.storage, "data_dir") as data_dir,
+                mock.patch.object(app_module.logging, "basicConfig"),
+                mock.patch.object(app_module, "setup_process"),
+                mock.patch.object(app_module.tk, "Tk") as tk,
+                mock.patch.object(app_module, "App") as app,
+            ):
+                data_dir.return_value = Path(folder)
+                app_module.main()
+                tell = mock.call(500, app.return_value.tell_update_failed)
+                self.assertEqual(tell in tk.return_value.after.mock_calls, told)
 
 
 if __name__ == "__main__":

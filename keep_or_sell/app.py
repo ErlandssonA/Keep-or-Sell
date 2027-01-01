@@ -14,7 +14,7 @@ import time
 import tkinter as tk
 import webbrowser
 from pathlib import Path
-from tkinter import ttk
+from tkinter import messagebox, ttk
 
 import numpy as np
 from PIL import ImageGrab
@@ -389,6 +389,19 @@ class App:
 
         threading.Thread(target=work, daemon=True).start()
 
+    def tell_update_failed(self):
+        """Say that the update did not work; main calls it once, right after."""
+        if messagebox.askyesno(
+            "Update failed",
+            "The update could not be installed, so this is still the old version."
+            " Your settings are kept.\n\nTo update by hand, download"
+            f" {update.ASSET}, close Keep or Sell and replace its folder with the"
+            " new one.\n\nOpen the download page?",
+            icon="warning",
+            parent=self.root,
+        ):
+            webbrowser.open(update.DOWNLOAD)
+
     # events -------------------------------------------------------------
 
     def _poll(self):
@@ -486,5 +499,7 @@ def main():
     update.cleanup()
     setup_process()
     root = tk.Tk()
-    App(root)
+    app = App(root)
+    if update.FAILED in sys.argv:  # only the updater's own start has this
+        root.after(500, app.tell_update_failed)  # once the window is there
     root.mainloop()
