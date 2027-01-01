@@ -252,7 +252,9 @@ class App:
         )
 
     def _auto_refresh(self):
-        self._load(force=False)
+        # forced: the cached prices are a little younger than this timer, so
+        # they would count as fresh until the next round
+        self._load(force=True)
         self.root.after(REFRESH_MS, self._auto_refresh)
 
     # scanning -----------------------------------------------------------

@@ -128,6 +128,13 @@ class Races(unittest.TestCase):
         self.settle()
         self.assertEqual(self.loads, [("regular", False), ("regular", True)])
 
+    def test_every_timed_refresh_downloads_prices(self):
+        self.ready()
+        self.app._auto_refresh()
+        self.settle()
+        self.assertEqual(self.loads, [("regular", True)])
+        self.app.root.after.assert_any_call(15 * 60 * 1000, self.app._auto_refresh)
+
     def test_stale_or_failed_load_leaves_the_index_alone(self):
         self.ready()
         index = self.app.index
