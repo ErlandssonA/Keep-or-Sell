@@ -5,8 +5,8 @@ and refetched once it is older than its time to live; when tarkov.dev can't
 be reached, the last copy is used, however old.
 
 tarkov.dev still lists quests that were removed from the game. Those are
-left out with the help of a second list, which is optional: without it every
-quest counts.
+left out with the help of our own list, made from the wiki. It is optional:
+without it every quest counts.
 """
 
 import json
@@ -25,7 +25,8 @@ PRICES_TTL = 15 * 60  # flea prices move all day
 TASKS_TTL = 6 * 3600
 TRADERS_TTL = 24 * 3600
 
-QUESTS = "https://szepiz.github.io/tarkov-quest-data/api/quests.json"
+# Made every day by .github/workflows/removed-quests.yml.
+QUESTS = "https://raw.githubusercontent.com/ErlandssonA/Keep-or-Sell/data/removed-quests.json"
 QUESTS_TIMEOUT = 10  # seconds; loading must not wait long for an optional list
 # About 6.5% of tarkov.dev's quests are removed ones (January 2027). A list
 # that removes far more is broken, and would make players sell what they need.
@@ -86,24 +87,21 @@ def _endpoint(mode: str, name: str, ttl: float) -> tuple[dict, dict]:
 def _removed_ids(data, tasks: dict) -> set[str]:
     """Ids of the quests in tasks that are no longer in the game.
 
-    Raises ValueError unless data is a complete and believable quest list.
+    Raises ValueError unless data is a complete and believable list.
     """
-    if not isinstance(data, dict) or data.get("schemaVersion") != 2:
-        raise ValueError("not a version 2 quest list")
-    quests = data.get("quests")
+    if not isinstance(data, dict) or data.get("schemaVersion") != 1:
+        raise ValueError("not a version 1 list of removed quests")
+    quests = data.get("removed")
     if not isinstance(quests, list) or not all(
-        isinstance(q, dict)
-        and isinstance(q.get("id"), str)
-        and isinstance(q.get("removedFromGame", False), bool)
-        for q in quests
+        isinstance(q, dict) and isinstance(q.get("id"), str) for q in quests
     ):
-        raise ValueError("the quest list has an unknown format")
-    flagged = {q["id"] for q in quests if q.get("removedFromGame")}
-    if not flagged:
-        raise ValueError("the quest list flags no quest as removed")
+        raise ValueError("the list of removed quests has an unknown format")
+    if not quests:
+        raise ValueError("the list of removed quests is empty")
+    flagged = {q["id"] for q in quests}
     removed = flagged & tasks.keys()
     if len(removed) > len(tasks) * MAX_REMOVED_SHARE:
-        raise ValueError(f"the quest list removes {len(removed)} of {len(tasks)}")
+        raise ValueError(f"the list removes {len(removed)} of {len(tasks)}")
     return removed
 
 
