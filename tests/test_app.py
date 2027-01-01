@@ -1,0 +1,261 @@
+"""Loading, scanning and changing settings at the same time.
+
+Threads only start when a test says so, and no window is opened.
+"""
+
+import queue
+import unittest
+from types import SimpleNamespace
+from unittest import mock
+
+import numpy as np
+
+from keep_or_sell import app as app_module
+from keep_or_sell import tracker
+from keep_or_sell.app import App
+from keep_or_sell.storage import DEFAULTS
+
+SHOT = np.zeros((1080, 1920, 3), np.uint8)
+
+
+class Races(unittest.TestCase):
+    def setUp(self):
+        self.threads = []  # started, but not run yet
+        self.loads = []  # (mode, force) of every GameData
+        self.broken = set()  # modes that fail to load
+        self.game_warning = ""
+
+        def game_data(mode, force):
+            self.loads.append((mode, force))
+            if mode in self.broken:
+                raise OSError("offline")
+            return SimpleNamespace(
+                mode=mode, items={"bolts": mode}, warning=self.game_warning
+            )
+
+        def make_advisor(game, progress, settings):
+            return SimpleNamespace(
+                game=game,
+                progress=progress,
+                level=settings["player_level"],
+                advise=lambda scanned: [(game.mode, i) for i, _ in scanned],
+            )
+
+        for target, name, new in (
+            (app_module.threading, "Thread", self.thread),
+            (app_module.gamedata, "GameData", game_data),
+            (app_module.advisor, "Advisor", make_advisor),
+            (app_module.storage, "save_settings", mock.Mock()),
+            (app_module.ImageGrab, "grab", lambda: SHOT),
+            (app_module.vision, "scan", self.scan),
+            (app_module.vision, "learn_from", lambda *_: []),
+        ):
+            patch = mock.patch.object(target, name, new)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+        a = self.app = App.__new__(App)
+        a.root = mock.Mock()
+        a.events = queue.Queue()
+        a.settings = dict(DEFAULTS)
+        a.game = a.progress = a.advisor = a.source = a.index = a.reload = None
+        a.busy = False
+        a.status, a.form, a.overlay = mock.Mock(), mock.Mock(), mock.Mock()
+        a._show_scan = mock.Mock()
+        self.warnings = []
+        a._warn = lambda warnings: setattr(self, "warnings", warnings)
+        a._build_index = mock.Mock(side_effect=lambda game: mock.Mock())
+
+    def thread(self, target, args=(), daemon=None):
+        return SimpleNamespace(start=lambda: self.threads.append((target, args)))
+
+    def scan(self, shot, index):
+        return [SimpleNamespace(item_id=i, fir=None) for i in ("bolts", "new item")]
+
+    def run_thread(self):
+        """Run the oldest waiting thread, then apply its events."""
+        target, args = self.threads.pop(0)
+        target(*args)
+        self.app._poll()
+
+    def settle(self):
+        while self.threads:
+            self.run_thread()
+        self.assertFalse(self.app.busy)
+
+    def save(self, **changes):
+        self.app.form.values.return_value = changes
+        self.app._save_settings()
+
+    def status(self):
+        return self.app.status.set.call_args.args[0]
+
+    def start_scan(self):
+        self.app.scan()
+        return self.app.root.after.call_args.args[1:]  # the delayed screenshot
+
+    def ready(self):
+        self.app._load(force=False)
+        self.settle()
+        self.loads.clear()
+
+    def test_mode_change_during_a_load_loads_again(self):
+        self.app._load(force=True)
+        self.save(mode="pve")
+        self.run_thread()
+        self.assertIsNone(self.app.game)  # the PvP result is not used
+        self.settle()
+        self.assertEqual(self.app.game.mode, "pve")
+        self.assertEqual(self.loads, [("regular", True), ("pve", True)])
+        self.app._build_index.assert_called_once()  # icons are kept
+
+    def test_any_other_setting_changed_during_a_load_counts(self):
+        self.app._load(force=False)
+        self.save(player_level=40)
+        self.settle()
+        self.assertEqual(self.app.advisor.level, 40)
+
+    def test_refresh_during_a_load_is_not_lost(self):
+        self.app._load(force=False)
+        self.app._load(force=True)
+        self.app._load(force=False)
+        self.settle()
+        self.assertEqual(self.loads, [("regular", False), ("regular", True)])
+
+    def test_stale_or_failed_load_leaves_the_index_alone(self):
+        self.ready()
+        index = self.app.index
+        index.set_prices.reset_mock()
+        self.broken = {"pve"}
+        with self.assertLogs(app_module.log):
+            self.save(mode="pve")
+            self.settle()
+        self.app._load(force=False)
+        self.save(mode="regular")
+        self.run_thread()
+        index.set_prices.assert_not_called()
+        self.settle()
+        index.set_prices.assert_called_once_with({"bolts": "regular"})
+
+    def test_mode_change_keeps_the_icons_and_changes_the_prices(self):
+        self.ready()
+        self.save(mode="pve")
+        self.settle()
+        self.app._build_index.assert_called_once()
+        self.app.index.set_prices.assert_called_with({"bolts": "pve"})
+
+    def test_failed_mode_blocks_scanning_until_refresh_works(self):
+        self.ready()
+        self.broken = {"pve"}
+        with self.assertLogs(app_module.log):
+            self.save(mode="pve")
+            self.settle()
+        self.app.scan()
+        self.assertIn("Press Refresh prices", self.status())
+        self.assertFalse(self.app.busy)
+        self.broken = set()
+        self.app._load(force=True)
+        self.settle()
+        self.start_scan()
+        self.assertEqual(self.status(), "Scanning...")
+
+    def test_failed_first_load_says_so(self):
+        self.broken = {"regular"}
+        with self.assertLogs(app_module.log):
+            self.app._load(force=False)
+            self.settle()
+        self.app.scan()
+        self.assertIn("Press Refresh prices", self.status())
+
+    def test_scan_is_shown_without_items_the_data_does_not_know(self):
+        self.ready()
+        grab, *args = self.start_scan()
+        grab(*args)
+        self.settle()
+        _, dets, advice, _ = self.app._show_scan.call_args.args
+        self.assertEqual([d.item_id for d in dets], ["bolts"])
+        self.assertEqual(advice, [("regular", "bolts")])
+
+    def test_scan_is_dropped_after_a_mode_change(self):
+        for when in ("before the screenshot", "while scanning"):
+            with self.subTest(when):
+                self.app.settings = dict(DEFAULTS)
+                self.ready()
+                grab, *args = self.start_scan()
+                if when == "before the screenshot":
+                    self.save(mode="pve")
+                grab(*args)
+                if when == "while scanning":
+                    self.save(mode="pve")
+                self.settle()
+                self.app._show_scan.assert_not_called()
+                self.assertEqual(self.app.game.mode, "pve")
+                self.assertIn("Ready", self.status())
+
+    def test_failed_scan_or_screenshot_still_runs_the_reload(self):
+        for broken in (
+            (app_module.ImageGrab, "grab"),
+            (app_module.vision, "scan"),
+        ):
+            with self.subTest(broken[1]), self.assertLogs(app_module.log):
+                self.app.settings = dict(DEFAULTS)
+                self.ready()
+                grab, *args = self.start_scan()
+                self.save(mode="pve")
+                with mock.patch.object(*broken, side_effect=OSError("no")):
+                    grab(*args)
+                    self.app._poll()
+                    self.settle()
+                self.assertEqual(self.app.game.mode, "pve")
+
+    def test_error_while_showing_a_result_does_not_stop_the_app(self):
+        self.ready()
+        self.app._show_scan.side_effect = ValueError("bug")
+        grab, *args = self.start_scan()
+        self.app.root.after.reset_mock()
+        with self.assertLogs(app_module.log):
+            grab(*args)
+            self.settle()
+        self.app.root.after.assert_called_with(app_module.POLL_MS, self.app._poll)
+
+    def test_hotkey_change_during_a_load_does_not_load_again(self):
+        self.app._start_hotkey = mock.Mock()
+        self.app._load(force=False)
+        self.save(hotkey="F9")
+        self.settle()
+        self.assertEqual(len(self.loads), 1)
+        self.assertIn("press F9", self.status())
+
+    def test_warnings_stay_until_a_load_without_them(self):
+        self.game_warning = "no list"
+        self.app.settings["tracker_token"] = "PVE_secret"
+        with self.assertLogs(app_module.log) as logs:
+            self.app._load(force=False)
+            self.settle()
+        self.assertIn("Ready.", self.status())
+        self.assertEqual(self.warnings[0], "no list")
+        self.assertIn("This is a PvE token, but the mode is PvP.", self.warnings[1])
+        self.assertNotIn("secret", "".join([*logs.output, *self.warnings]))
+        self.game_warning = ""
+        with mock.patch.object(tracker, "get_json") as get:
+            get.return_value = {"data": {"tasksProgress": []}}
+            self.save(mode="pve")
+            self.settle()
+        self.assertEqual(self.warnings, [])
+        self.assertIn("with your TarkovTracker progress", self.status())
+
+    def test_unexpected_tracker_error_neither_stops_loading_nor_leaks(self):
+        self.app.settings["tracker_token"] = "secret"
+        with (
+            mock.patch.object(tracker, "get_json", side_effect=KeyError("secret")),
+            self.assertLogs(app_module.log) as logs,
+        ):
+            self.app._load(force=False)
+            self.settle()
+        self.assertIn("Ready.", self.status())
+        self.assertIn("counts as open", self.warnings[0])
+        self.assertNotIn("secret", "".join([*logs.output, *self.warnings]))
+
+
+if __name__ == "__main__":
+    unittest.main()

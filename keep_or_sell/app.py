@@ -42,8 +42,12 @@ class App:
         self.settings = storage.load_settings()
         self.events: queue.Queue = queue.Queue()
         # set together once loading finished, replaced on every reload
-        self.game = self.index = self.progress = self.advisor = None
+        self.game = self.progress = self.advisor = None
+        self.source = None  # the mode and token those were loaded for
+        self.index = None  # the item icons, the same for every mode
         self.busy = False  # loading or scanning; one at a time
+        # the load to start when that is done: None, or its force argument
+        self.reload: bool | None = None
         self.hotkey: Hotkey | None = None
         self.last_scan = None  # (screenshot, detections, advice), for debug saves
 
@@ -51,8 +55,8 @@ class App:
         root.title("Keep or Sell" if dev else f"Keep or Sell {__version__}")
         # the .ico has crisp small sizes for the title bar and taskbar
         root.iconbitmap(default=str(ASSETS / "icon.ico"))
-        root.geometry("980x620")
-        root.minsize(760, 420)
+        root.geometry("1080x620")
+        root.minsize(860, 420)
         theme.apply(root)
         dark_title_bar(root, theme.BG)
 
@@ -60,9 +64,15 @@ class App:
         self.form.pack(fill="x")
         self._build_toolbar()
         self.status = tk.StringVar(value="Starting...")
-        ttk.Label(
+        self.status_line = ttk.Label(
             root, textvariable=self.status, style="Muted.TLabel", padding=(12, 0)
-        ).pack(fill="x")
+        )
+        self.status_line.pack(fill="x")
+        # problems with the loaded data; shown until a load goes without them
+        self.warning = ttk.Label(root, style="Warning.TLabel", padding=(12, 4, 12, 0))
+        self.warning.bind(
+            "<Configure>", lambda e: self.warning.configure(wraplength=e.width - 24)
+        )
         self._build_credit()  # packed before the table, which takes the rest
         self.results = Results(root)
         self.overlay = Overlay(root)
@@ -110,6 +120,14 @@ class App:
         """Show a status message; safe from any thread."""
         self.events.put(("status", message))
 
+    def _warn(self, warnings: list[str]):
+        """Show these warnings, one per line, instead of the current ones."""
+        self.warning.configure(text="\n".join(warnings))
+        if warnings:
+            self.warning.pack(fill="x", after=self.status_line)
+        else:
+            self.warning.pack_forget()
+
     # settings -----------------------------------------------------------
 
     def _save_settings(self):
@@ -123,11 +141,19 @@ class App:
         storage.save_settings(self.settings)
         if old["hotkey"] != self.settings["hotkey"]:
             self._start_hotkey()
-        if any(old[k] != self.settings[k] for k in ("mode", "tracker_token")):
-            self._load(force=False)  # other prices or other progress
+        if self.busy:
+            reload = self._outdated(old)  # what is running used the old settings
+        else:
+            reload = self.source != _source(self.settings)
+        if reload:
+            self._load(force=False)
         elif self.game:
             self.advisor = advisor.Advisor(self.game, self.progress, self.settings)
             self.status.set("Settings saved.")
+
+    def _outdated(self, used: dict) -> bool:
+        """Whether work done with the settings used no longer fits the current ones."""
+        return {**used, "hotkey": ""} != {**self.settings, "hotkey": ""}
 
     def _start_hotkey(self):
         if self.hotkey:
@@ -152,26 +178,32 @@ class App:
         """Load game data, prices and progress in the background.
 
         force skips the price cache. The first load also prepares the item
-        icons, which takes a while; later loads only refresh prices.
+        icons, which takes a while; later loads only refresh prices. During
+        other work the load waits until that is done.
         """
         if self.busy:
+            self.reload = force or bool(self.reload)
             return
         self.busy = True
-        threading.Thread(target=self._load_worker, args=(force,), daemon=True).start()
+        self.reload = None
+        if self.source != _source(self.settings):
+            self._warn([])  # about a mode or token that is not used anymore
+        args = (force, dict(self.settings))  # a copy: the user may change them
+        threading.Thread(target=self._load_worker, args=args, daemon=True).start()
 
-    def _load_worker(self, force: bool):
-        s = self.settings
+    def _load_worker(self, force: bool, s: dict):
         try:
             self._say("Loading prices, quests and hideout from tarkov.dev...")
             game = gamedata.GameData(s["mode"], force=force)
             if self.index is None:
-                index = self._build_index(game)
-            else:
-                index = self.index
-                index.set_prices(game.items)
-            progress = self._load_progress(s["tracker_token"])
+                # Kept even if this load is outdated or fails. Modes have the
+                # same items and icons; only the prices in the index differ,
+                # and those are set once the load is used.
+                self.events.put(("index", self._build_index(game)))
+            progress, problem = self._load_progress(s["tracker_token"], s["mode"])
             adv = advisor.Advisor(game, progress, s)
-            self.events.put(("loaded", game, index, progress, adv))
+            warnings = [w for w in (game.warning, problem) if w]
+            self.events.put(("loaded", force, s, game, progress, adv, warnings))
         except Exception as e:
             log.exception("Loading failed")
             self.events.put(("error", f"Loading failed: {e}"))
@@ -190,18 +222,31 @@ class App:
         vision.load_reader()
         return index
 
-    def _load_progress(self, token: str) -> dict | None:
-        """TarkovTracker progress, or None to count every quest as open."""
+    def _load_progress(self, token: str, mode: str) -> tuple[dict | None, str]:
+        """TarkovTracker progress, or None to count every quest as open, and
+        what the user should know about that."""
         if not token:
-            return None
+            return None, ""
         self._say("Loading your TarkovTracker progress...")
         try:
-            return tracker.fetch_progress(token)
-        except Exception as e:
-            log.exception("TarkovTracker failed")
-            self._say(f"TarkovTracker failed ({e}); using all quests.")
-            time.sleep(2)  # long enough to read before the next status
-            return None
+            return tracker.fetch_progress(token, mode), ""
+        except tracker.TrackerError as e:
+            problem = str(e)
+        except Exception as e:  # noqa: BLE001 - its text could hold the token
+            problem = f"TarkovTracker failed ({type(e).__name__})."
+        log.warning("No TarkovTracker progress: %s", problem)
+        return None, f"{problem} For now, every quest and hideout level counts as open."
+
+    def _use(self, s: dict, game, progress, adv, warnings: list[str]):
+        """Advise with a finished load from now on."""
+        self.game, self.progress, self.advisor = game, progress, adv
+        self.source = _source(s)
+        self.index.set_prices(game.items)
+        self._warn(warnings)
+        who = " with your TarkovTracker progress" if progress else ""
+        self.status.set(
+            f"Ready{who}. Open your stash and press {self.settings['hotkey']}."
+        )
 
     def _auto_refresh(self):
         self._load(force=False)
@@ -217,30 +262,42 @@ class App:
             self.scan()
 
     def scan(self):
-        if not self.advisor or self.busy:
+        if self.busy:
             self.status.set("Still loading, try again in a moment.")
+            return
+        if self.source != _source(self.settings):
+            self.status.set(
+                "Can't scan: the data for this mode and token did not load."
+                " Press Refresh prices to try again."
+            )
             return
         self.busy = True
         self.overlay.hide()
         self.status.set("Scanning...")
-        self.root.after(OVERLAY_HIDE_MS, self._grab)
+        # what this scan uses, even if the user changes the settings meanwhile
+        used = (self.advisor, dict(self.settings))
+        self.root.after(OVERLAY_HIDE_MS, self._grab, *used)
 
-    def _grab(self):
+    def _grab(self, adv: advisor.Advisor, s: dict):
         try:
             shot = np.array(ImageGrab.grab())[:, :, ::-1].copy()  # RGB -> BGR
         except Exception as e:
             log.exception("Screenshot failed")
             self.events.put(("error", f"Screenshot failed: {e}"))
             return
-        threading.Thread(target=self._scan_worker, args=(shot,), daemon=True).start()
+        args = (shot, adv, s)
+        threading.Thread(target=self._scan_worker, args=args, daemon=True).start()
 
-    def _scan_worker(self, shot: np.ndarray):
+    def _scan_worker(self, shot: np.ndarray, adv: advisor.Advisor, s: dict):
         try:
             started = time.time()
-            dets = vision.scan(shot, self.index)
-            advice = self.advisor.advise([(d.item_id, d.fir) for d in dets])
+            # the index can know an item that newer or other game data doesn't
+            dets = [
+                d for d in vision.scan(shot, self.index) if d.item_id in adv.game.items
+            ]
+            advice = adv.advise([(d.item_id, d.fir) for d in dets])
             self._learn(shot, dets)
-            self.events.put(("scanned", shot, dets, advice, time.time() - started))
+            self.events.put(("scanned", s, shot, dets, advice, time.time() - started))
         except Exception as e:
             log.exception("Scan failed")
             self.events.put(("error", f"Scan failed: {e}"))
@@ -319,7 +376,13 @@ class App:
                 if kind == "quit":
                     self.root.destroy()  # the updater starts the new version
                     return
-                self._handle(kind, *args)
+                try:
+                    self._handle(kind, *args)
+                except Exception as e:  # must not end the polling
+                    log.exception("Handling %s failed", kind)
+                    self.status.set(f"Something went wrong: {e}")
+                if not self.busy and self.reload is not None:
+                    self._load(self.reload)
         except queue.Empty:
             pass
         self.root.after(POLL_MS, self._poll)
@@ -330,16 +393,22 @@ class App:
         elif kind == "error":
             self.busy = False
             self.status.set(args[0])
+        elif kind == "index":
+            self.index = args[0]
         elif kind == "loaded":
-            self.game, self.index, self.progress, self.advisor = args
             self.busy = False
-            who = " with your TarkovTracker progress" if self.progress else ""
-            self.status.set(
-                f"Ready{who}. Open your stash and press {self.settings['hotkey']}."
-            )
+            force, s, *result = args
+            if self._outdated(s):
+                self._load(force or bool(self.reload))
+            else:
+                self._use(s, *result)
         elif kind == "scanned":
             self.busy = False
-            self._show_scan(*args)
+            s, *result = args
+            if self._outdated(s):
+                self._load(bool(self.reload))
+            else:
+                self._show_scan(*result)
         elif kind == "hotkey":
             self.on_hotkey()
         elif kind == "update_found":
@@ -351,6 +420,11 @@ class App:
         elif kind == "update_failed":
             self.update_button.state(["!disabled"])
             self.status.set(args[0])
+
+
+def _source(settings: dict) -> tuple[str, str]:
+    """The settings that decide which game data and progress to load."""
+    return settings["mode"], settings["tracker_token"]
 
 
 def selftest() -> bool:

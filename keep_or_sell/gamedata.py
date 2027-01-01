@@ -3,16 +3,21 @@
 Uses the same static JSON API as RatScanner. Every file is cached on disk
 and refetched once it is older than its time to live; when tarkov.dev can't
 be reached, the last copy is used, however old.
+
+tarkov.dev still lists quests that were removed from the game. Those are
+left out with the help of a second list, which is optional: without it every
+quest counts.
 """
 
 import json
+import logging
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import requests
 
-from .net import HEADERS, get_json
+from .net import HEADERS, get_json, get_json_within
 from .storage import data_dir
 
 API = "https://json.tarkov.dev"
@@ -20,27 +25,50 @@ PRICES_TTL = 15 * 60  # flea prices move all day
 TASKS_TTL = 6 * 3600
 TRADERS_TTL = 24 * 3600
 
+QUESTS = "https://szepiz.github.io/tarkov-quest-data/api/quests.json"
+QUESTS_TIMEOUT = 10  # seconds; loading must not wait long for an optional list
+# About 6.5% of tarkov.dev's quests are removed ones (January 2027). A list
+# that removes far more is broken, and would make players sell what they need.
+MAX_REMOVED_SHARE = 0.15
+NO_QUEST_LIST = (
+    "The list of removed quests is not available, so quests that are no longer"
+    " in the game may still show as needed. The app tries again with the next"
+    " price refresh."
+)
 
-def _cached(name: str, url: str, ttl: float) -> dict:
-    """url's JSON, from the disk cache while fresh, else downloaded."""
+log = logging.getLogger(__name__)
+
+
+def _cached(name: str, url: str, ttl: float, get=None, check=None) -> dict:
+    """url's JSON, from the disk cache while fresh, else downloaded.
+
+    get replaces get_json. check raises ValueError for data that can't be
+    used: a bad download is then never saved, and a bad copy never returned.
+    """
     f = data_dir() / f"{name}.json"
 
     def read():
         try:
-            return json.loads(f.read_text("utf-8"))
+            data = json.loads(f.read_text("utf-8"))
+            if check:
+                check(data)
+            return data
         except (OSError, ValueError):
-            return None  # missing, or cut short by a crash
+            return None  # missing, cut short by a crash, or not usable
 
     if f.exists() and time.time() - f.stat().st_mtime < ttl:
         cached = read()
         if cached is not None:
             return cached
     try:
-        data = get_json(url)
-    except (requests.RequestException, ValueError):
+        data = (get or get_json)(url)
+        if check:
+            check(data)
+    except (requests.RequestException, ValueError) as e:
         cached = read()
         if cached is None:
             raise
+        log.warning("Using the last copy of %s: %s", name, e)
         return cached
     tmp = f.with_suffix(".part")  # write, then rename: never a half file
     tmp.write_text(json.dumps(data), "utf-8")
@@ -55,11 +83,52 @@ def _endpoint(mode: str, name: str, ttl: float) -> tuple[dict, dict]:
     return data, english
 
 
+def _removed_ids(data, tasks: dict) -> set[str]:
+    """Ids of the quests in tasks that are no longer in the game.
+
+    Raises ValueError unless data is a complete and believable quest list.
+    """
+    if not isinstance(data, dict) or data.get("schemaVersion") != 2:
+        raise ValueError("not a version 2 quest list")
+    quests = data.get("quests")
+    if not isinstance(quests, list) or not all(
+        isinstance(q, dict)
+        and isinstance(q.get("id"), str)
+        and isinstance(q.get("removedFromGame", False), bool)
+        for q in quests
+    ):
+        raise ValueError("the quest list has an unknown format")
+    flagged = {q["id"] for q in quests if q.get("removedFromGame")}
+    if not flagged:
+        raise ValueError("the quest list flags no quest as removed")
+    removed = flagged & tasks.keys()
+    if len(removed) > len(tasks) * MAX_REMOVED_SHARE:
+        raise ValueError(f"the quest list removes {len(removed)} of {len(tasks)}")
+    return removed
+
+
+def _find_removed(tasks: dict) -> set[str] | None:
+    """_removed_ids from the online list, or None if there is no usable one."""
+    try:
+        data = _cached(
+            "removed_quests",
+            QUESTS,
+            TASKS_TTL,
+            get=lambda url: get_json_within(url, QUESTS_TIMEOUT),
+            check=lambda data: _removed_ids(data, tasks),
+        )
+        return _removed_ids(data, tasks)
+    except Exception:  # optional: whatever is wrong, loading must go on
+        log.exception("No list of removed quests, using all quests")
+        return None
+
+
 class GameData:
     """Everything the advice needs, with English names filled in.
 
     mode is "regular" (PvP) or "pve"; the two have separate prices and
-    progression. force skips the price cache.
+    progression. force skips the price cache. warning is a message for the
+    user about missing data, or empty.
     """
 
     def __init__(self, mode: str = "regular", force: bool = False):
@@ -76,7 +145,11 @@ class GameData:
         }
 
         tasks, en = _endpoint(mode, "tasks", TASKS_TTL)
-        self.tasks: dict[str, dict] = tasks["tasks"]
+        removed = _find_removed(tasks["tasks"])
+        self.warning = NO_QUEST_LIST if removed is None else ""
+        self.tasks: dict[str, dict] = {
+            tid: t for tid, t in tasks["tasks"].items() if tid not in (removed or ())
+        }
         for t in self.tasks.values():
             t["name"] = en.get(t["name"], t["name"])
 
