@@ -44,6 +44,7 @@ class App:
         # set together once loading finished, replaced on every reload
         self.game = self.progress = self.advisor = None
         self.source = None  # the mode and token those were loaded for
+        self.warnings: list[str] = []  # what is missing from those
         self.index = None  # the item icons, the same for every mode
         self.busy = False  # loading or scanning; one at a time
         # the load to start when that is done: None, or its force argument
@@ -149,6 +150,7 @@ class App:
             self._load(force=False)
         elif self.game:
             self.advisor = advisor.Advisor(self.game, self.progress, self.settings)
+            self._warn(self.warnings)  # a failed switch to another mode hid them
             self.status.set("Settings saved.")
 
     def _outdated(self, used: dict) -> bool:
@@ -242,6 +244,7 @@ class App:
         self.game, self.progress, self.advisor = game, progress, adv
         self.source = _source(s)
         self.index.set_prices(game.items)
+        self.warnings = warnings
         self._warn(warnings)
         who = " with your TarkovTracker progress" if progress else ""
         self.status.set(

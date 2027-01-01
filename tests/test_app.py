@@ -63,6 +63,7 @@ class Races(unittest.TestCase):
         a.status, a.form, a.overlay = mock.Mock(), mock.Mock(), mock.Mock()
         a._show_scan = mock.Mock()
         self.warnings = []
+        a.warnings = []
         a._warn = lambda warnings: setattr(self, "warnings", warnings)
         a._build_index = mock.Mock(side_effect=lambda game: mock.Mock())
 
@@ -243,6 +244,18 @@ class Races(unittest.TestCase):
             self.settle()
         self.assertEqual(self.warnings, [])
         self.assertIn("with your TarkovTracker progress", self.status())
+
+    def test_warnings_return_with_the_mode_after_a_failed_switch(self):
+        self.game_warning = "no list"
+        self.ready()
+        self.broken = {"pve"}
+        with self.assertLogs(app_module.log):
+            self.save(mode="pve")
+            self.settle()
+        self.assertEqual(self.warnings, [])
+        self.save(mode="regular")
+        self.assertEqual(self.warnings, ["no list"])
+        self.assertEqual(self.threads, [])  # the loaded data still fits
 
     def test_unexpected_tracker_error_neither_stops_loading_nor_leaks(self):
         self.app.settings["tracker_token"] = "secret"
