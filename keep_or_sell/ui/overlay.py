@@ -60,12 +60,20 @@ class Overlay:
         return font, "\n".join(_cut(line, font, width) for line in lines[:rows])
 
     def show(
-        self, width: int, height: int, dets: list[Detection], advice: list[Advice]
+        self,
+        width: int,
+        height: int,
+        dets: list[Detection],
+        advice: list[Advice],
+        corner: tuple[int, int] = (0, 0),
     ):
-        """Outline and label every item, over a screen of width x height."""
+        """Outline and label every item, over a monitor of width x height.
+
+        corner is the monitor's top left; negative left of or above the main one.
+        """
         c = self.canvas
         c.delete("all")
-        self.window.geometry(f"{width}x{height}+0+0")
+        self.window.geometry(f"{width}x{height}+{corner[0]}+{corner[1]}")
         scale = vision.scale_for(width, height)
         for d, a in zip(dets, advice):
             if a.action == Action.MONEY:

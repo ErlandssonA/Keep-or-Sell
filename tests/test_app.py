@@ -46,7 +46,8 @@ class Races(unittest.TestCase):
             (app_module.gamedata, "GameData", game_data),
             (app_module.advisor, "Advisor", make_advisor),
             (app_module.storage, "save_settings", mock.Mock()),
-            (app_module.ImageGrab, "grab", lambda: SHOT),
+            (app_module, "game_monitor", lambda: (-1920, 60, 0, 1140)),
+            (app_module.ImageGrab, "grab", self.grab),
             (app_module.vision, "scan", self.scan),
             (app_module.vision, "learn_from", lambda *_: []),
         ):
@@ -69,6 +70,10 @@ class Races(unittest.TestCase):
 
     def thread(self, target, args=(), daemon=None):
         return SimpleNamespace(start=lambda: self.threads.append((target, args)))
+
+    def grab(self, bbox, all_screens):
+        self.assertEqual((bbox, all_screens), ((-1920, 60, 0, 1140), True))
+        return SHOT
 
     def scan(self, shot, index):
         return [SimpleNamespace(item_id=i, fir=None) for i in ("bolts", "new item")]
@@ -173,7 +178,8 @@ class Races(unittest.TestCase):
         grab, *args = self.start_scan()
         grab(*args)
         self.settle()
-        _, dets, advice, _ = self.app._show_scan.call_args.args
+        _, corner, dets, advice, _ = self.app._show_scan.call_args.args
+        self.assertEqual(corner, (-1920, 60))
         self.assertEqual([d.item_id for d in dets], ["bolts"])
         self.assertEqual(advice, [("regular", "bolts")])
 

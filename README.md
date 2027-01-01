@@ -37,7 +37,7 @@ It only looks at your screen. It never touches the game: see
 4. In Tarkov, set **Settings > Graphics > Screen mode** to **Borderless**. An
    overlay can't draw over exclusive fullscreen.
 
-Requirements: Windows (tested on Windows 11), the game in English, on your main monitor.
+Requirements: Windows (tested on Windows 11), the game in English.
 
 **Updates:** when a newer release is out, an **Update to vX.Y.Z** button
 shows up at the top right. Click it and the app downloads the new version,
@@ -199,6 +199,9 @@ those for the level 50 quests. Hideout upgrades are always kept.
   can be mixed up.
 - On a trader's Sell screen, items the app has not seen on the Character
   screen are matched by price and icon only, so some stay unmarked.
+- With more than one monitor, the app scans the one you last clicked in, so click
+  in the game before you press the hotkey. After **Scan in 3 s** without
+  clicking in the game, it scans a monitor the app is not on.
 - Only items on screen count. If a quest needs 2 and 2 more are further down
   the stash, the items on screen are still marked keep.
 
@@ -218,9 +221,9 @@ one. Use it at your own risk.
 
 ### What the app does on your PC
 
-- Takes one ordinary screenshot of your desktop when you press the hotkey,
-  like Print Screen or the Snipping Tool. Nothing runs in the background
-  between scans.
+- Takes one ordinary screenshot when you press the hotkey, like Print Screen or
+  the Snipping Tool, and looks at the monitor the game is on. Nothing runs in
+  the background between scans.
 - Registers the hotkey with the standard Windows `RegisterHotKey` call, like
   Discord, OBS or ShareX. It does not hook or log your keyboard.
 - Draws its own separate, transparent, click-through window on top of the game.

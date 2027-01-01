@@ -24,7 +24,7 @@ from .ui import theme
 from .ui.overlay import Overlay
 from .ui.results import Results
 from .ui.settings_form import SettingsForm
-from .win32 import Hotkey, dark_title_bar, setup_process
+from .win32 import Hotkey, dark_title_bar, game_monitor, setup_process
 
 REFRESH_MS = 15 * 60 * 1000  # tarkov.dev updates flea prices about this often
 POLL_MS = 50
@@ -283,15 +283,19 @@ class App:
 
     def _grab(self, adv: advisor.Advisor, s: dict):
         try:
-            shot = np.array(ImageGrab.grab())[:, :, ::-1].copy()  # RGB -> BGR
+            monitor = game_monitor()
+            image = ImageGrab.grab(monitor, all_screens=True)
+            shot = np.array(image)[:, :, ::-1].copy()  # RGB -> BGR
         except Exception as e:
             log.exception("Screenshot failed")
             self.events.put(("error", f"Screenshot failed: {e}"))
             return
-        args = (shot, adv, s)
+        args = (shot, monitor[:2], adv, s)
         threading.Thread(target=self._scan_worker, args=args, daemon=True).start()
 
-    def _scan_worker(self, shot: np.ndarray, adv: advisor.Advisor, s: dict):
+    def _scan_worker(
+        self, shot: np.ndarray, corner: tuple, adv: advisor.Advisor, s: dict
+    ):
         try:
             started = time.time()
             # the index can know an item that newer or other game data doesn't
@@ -300,7 +304,8 @@ class App:
             ]
             advice = adv.advise([(d.item_id, d.fir) for d in dets])
             self._learn(shot, dets)
-            self.events.put(("scanned", s, shot, dets, advice, time.time() - started))
+            seconds = time.time() - started
+            self.events.put(("scanned", s, shot, corner, dets, advice, seconds))
         except Exception as e:
             log.exception("Scan failed")
             self.events.put(("error", f"Scan failed: {e}"))
@@ -315,10 +320,10 @@ class App:
             self.index.learn(item_id, icon)
             storage.save_learned_icon(item_id, icon)
 
-    def _show_scan(self, shot, dets, advice, seconds):
+    def _show_scan(self, shot, corner, dets, advice, seconds):
         self.last_scan = (shot, dets, advice)
         h, w = shot.shape[:2]
-        self.overlay.show(w, h, dets, advice)
+        self.overlay.show(w, h, dets, advice, corner)
         self.results.show(advice)
         priced = sum(a.action != advisor.Action.NONE for a in advice)
         hint = ""
