@@ -377,6 +377,20 @@ class Races(unittest.TestCase):
         a._check_updates()
         self.assertEqual(len(self.threads), 1)
 
+    def test_bug_report_opens_the_issue_page_and_folder_and_sends_nothing(self):
+        self.app.settings["tracker_token"] = "PVP_secret"
+        with (
+            mock.patch.object(app_module.webbrowser, "open") as browser,
+            mock.patch.object(app_module.os, "startfile", create=True) as folder,
+            mock.patch.object(app_module.storage, "data_dir", return_value="data"),
+        ):
+            self.app._report_bug()
+        browser.assert_called_once_with(
+            "https://github.com/ErlandssonA/Keep-or-Sell/issues/new/choose"
+        )
+        folder.assert_called_once_with("data")
+        self.assertIn("Never attach config.json", self.status())
+
 
 class Start(unittest.TestCase):
     def test_only_a_start_by_the_failed_updater_tells_about_it(self):

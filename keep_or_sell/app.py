@@ -32,6 +32,7 @@ POLL_MS = 50
 SCAN_DELAY_MS = 3000  # time to switch to the game after clicking Scan
 OVERLAY_HIDE_MS = 120  # lets the old overlay vanish before the screenshot
 ASSETS = Path(__file__).parent / "assets"
+ISSUES_URL = "https://github.com/ErlandssonA/Keep-or-Sell/issues/new/choose"
 AUTHOR_URL = "https://github.com/ErlandssonA"
 
 log = logging.getLogger(__name__)
@@ -105,6 +106,7 @@ class App:
         button("Hide overlay", lambda: self.overlay.hide(), padx=6)
         button("Refresh prices", lambda: self._load(force=True))
         button("Save debug image", self._save_debug, padx=6)
+        button("Report a bug", self._report_bug)
         # packed on the right only once a newer release is found
         self.update_button = ttk.Button(bar, style="Accent.TButton")
 
@@ -361,6 +363,15 @@ class App:
         folder = storage.save_debug_images(*self.last_scan)
         self.status.set(f"Saved to {folder}")
         os.startfile(folder)
+
+    def _report_bug(self):
+        """Open the issue page, and the folder with the files it asks for."""
+        self.status.set(
+            "Attach log.txt and the images in the debug folder to your report."
+            " Never attach config.json: it holds your token."
+        )
+        webbrowser.open(ISSUES_URL)
+        os.startfile(storage.data_dir())
 
     # updates ------------------------------------------------------------
 

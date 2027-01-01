@@ -214,8 +214,10 @@ those for the level 50 quests. Hideout upgrades are always kept.
 
 If a scan looks wrong, press **Save debug image**: it saves the screenshot and
 what was detected to `%LOCALAPPDATA%\KeepOrSell\debug`. The log is
-`%LOCALAPPDATA%\KeepOrSell\log.txt`. Please attach both when you
-[open an issue](#bugs-and-ideas).
+`%LOCALAPPDATA%\KeepOrSell\log.txt`. Then press **Report a bug**: it opens the
+issue page in your browser and the folder with these files, so you can attach
+them. Nothing is sent or filled in for you. Never attach `config.json` from that
+folder, because it holds your TarkovTracker token.
 
 ## Is it safe?
 
@@ -344,7 +346,8 @@ it.
 
 Found a bug, a wrong mark or a crash, or have an idea? Please
 [open an issue](https://github.com/ErlandssonA/Keep-or-Sell/issues/new/choose)
-and pick **Bug report** or **Feature request**. Check the
+(or press **Report a bug** in the app) and pick **Bug report** or
+**Feature request**. Check the
 [open issues](https://github.com/ErlandssonA/Keep-or-Sell/issues) first, in
 case someone already reported it.
 
