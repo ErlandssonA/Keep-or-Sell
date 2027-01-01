@@ -50,7 +50,9 @@ class App:
         self.warnings: list[str] = []  # what is missing from those
         self.index = None  # the item icons, the same for every mode
         self.memory = Memory()  # what earlier scans saw; replaced to clear it
-        self.busy = False  # loading or scanning; one at a time
+        self.loading = self.scanning = False
+        # a load that finished during a scan, which still uses the old data
+        self.loaded: tuple | None = None
         # the load to start when that is done: None, or its force argument
         self.reload: bool | None = None
         self.updating = False  # downloading and installing a new version
@@ -201,6 +203,10 @@ class App:
 
     # loading ------------------------------------------------------------
 
+    @property
+    def busy(self) -> bool:
+        return self.loading or self.scanning
+
     def _load(self, force: bool):
         """Load game data, prices and progress in the background.
 
@@ -211,7 +217,7 @@ class App:
         if self.busy:
             self.reload = force or bool(self.reload)
             return
-        self.busy = True
+        self.loading = True
         self.reload = None
         if self.source != _source(self.settings):
             self._warn([])  # about a mode or token that is not used anymore
@@ -300,16 +306,17 @@ class App:
             self.scan()
 
     def scan(self):
-        if self.busy:
+        usable = self.source == _source(self.settings)
+        if self.scanning or (self.loading and not usable):
             self.status.set("Still loading, try again in a moment.")
             return
-        if self.source != _source(self.settings):
+        if not usable:
             self.status.set(
                 "Can't scan: the data for this mode and token did not load."
                 " Press Refresh prices to try again."
             )
             return
-        self.busy = True
+        self.scanning = True
         self.overlay.hide()
         self.status.set("Scanning...")
         # what this scan uses, even if the user changes the settings meanwhile
@@ -323,7 +330,7 @@ class App:
             shot = np.array(image)[:, :, ::-1].copy()  # RGB -> BGR
         except Exception as e:
             log.exception("Screenshot failed")
-            self.events.put(("error", f"Screenshot failed: {e}"))
+            self.events.put(("scan_failed", f"Screenshot failed: {e}"))
             return
         args = (shot, monitor[:2], adv, s, memory)
         threading.Thread(target=self._scan_worker, args=args, daemon=True).start()
@@ -349,7 +356,7 @@ class App:
             self.events.put(("scanned", s, shot, corner, dets, advice, seconds))
         except Exception as e:
             log.exception("Scan failed")
-            self.events.put(("error", f"Scan failed: {e}"))
+            self.events.put(("scan_failed", f"Scan failed: {e}"))
 
     def _learn(self, shot, dets):
         """Remember how items identified by name look in the player's game.
@@ -485,24 +492,29 @@ class App:
         if kind == "status":
             self.status.set(args[0])
         elif kind == "error":
-            self.busy = False
+            self.loading = False
+            self.status.set(args[0])
+        elif kind == "scan_failed":
+            self._end_scan()
             self.status.set(args[0])
         elif kind == "no_season":
-            self.busy = False
+            self.loading = False
             self.source = None  # no scans with prices from a season that is over
             self._warn([args[0]])
             self.status.set("PvP Seasonal could not be loaded.")
         elif kind == "index":
             self.index = args[0]
+        elif kind == "loaded" and self.scanning:
+            self.loaded = args
         elif kind == "loaded":
-            self.busy = False
+            self.loading = False
             force, s, *result = args
             if self._outdated(s):
                 self._load(force or bool(self.reload))
             else:
                 self._use(s, *result)
         elif kind == "scanned":
-            self.busy = False
+            self._end_scan()
             s, *result = args
             if self._outdated(s):
                 self._load(bool(self.reload))
@@ -522,6 +534,12 @@ class App:
             self.updating = False
             self.update_button.state(["!disabled"])
             self.status.set(args[0])
+
+    def _end_scan(self):
+        self.scanning = False
+        if self.loaded:
+            args, self.loaded = self.loaded, None
+            self._handle("loaded", *args)
 
 
 def _source(settings: dict) -> tuple[str, str]:

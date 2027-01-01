@@ -67,7 +67,8 @@ class Races(unittest.TestCase):
         a.events = queue.Queue()
         a.settings = dict(DEFAULTS)
         a.game = a.progress = a.advisor = a.source = a.index = a.reload = None
-        a.busy = a.updating = False
+        a.loading = a.scanning = a.updating = False
+        a.loaded = None
         a.hotkey, a.hotkey_problem = mock.Mock(), ""
         a.status, a.form, a.overlay = mock.Mock(), mock.Mock(), mock.Mock()
         a.memory, a.remembered = app_module.Memory(), mock.Mock()
@@ -146,6 +147,40 @@ class Races(unittest.TestCase):
         self.settle()
         self.assertEqual(self.loads, [("regular", True)])
         self.app.root.after.assert_any_call(15 * 60 * 1000, self.app._auto_refresh)
+
+    def test_scans_work_during_a_refresh(self):
+        for first in ("load", "scan"):
+            with self.subTest(finishes_first=first):
+                self.ready()
+                a = self.app
+                old = a.advisor
+                a._show_scan.reset_mock()
+                a._load(force=True)
+                grab, *args = self.start_scan()
+                grab(*args)
+                if first == "scan":
+                    self.threads.reverse()
+                self.run_thread()
+                self.assertIs(a.advisor, old)  # not swapped during the scan
+                self.assertTrue(a.busy)
+                self.settle()
+                a._show_scan.assert_called_once()
+                self.assertIsNot(a.advisor, old)
+
+    def test_failed_scan_during_a_refresh_still_uses_the_new_data(self):
+        self.ready()
+        old = self.app.advisor
+        self.app._load(force=True)
+        grab, *args = self.start_scan()
+        with (
+            mock.patch.object(app_module.ImageGrab, "grab", side_effect=OSError),
+            self.assertLogs(app_module.log),
+        ):
+            self.run_thread()
+            grab(*args)
+        self.app._poll()
+        self.assertFalse(self.app.busy)
+        self.assertIsNot(self.app.advisor, old)
 
     def test_stale_or_failed_load_leaves_the_index_alone(self):
         self.ready()
