@@ -35,3 +35,7 @@ class Advice:
     requires_fir: bool = False  # kept for a need that asks for found in raid
     count: int = 1  # stack size
     spare: int = 0  # how many of a stack kept for a need are more than it asks for
+    # units that fill needs: those that ask for found in raid, and others
+    filled: tuple[int, int] = (0, 0)
+    # units kept in other parts of the stash, if those fill what this copy could
+    elsewhere: int = 0

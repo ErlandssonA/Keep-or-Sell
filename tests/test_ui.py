@@ -151,6 +151,13 @@ class Table(WindowTest):
         self.assertEqual(self.column("needs"), ["1x Grenadier", "Good ammo"])
         self.assertEqual(self.column("qty"), ["1", "2"])
 
+    def test_sale_because_of_copies_elsewhere_says_so(self):
+        quest = [Need("Grenadier", 2, False, "quest")]
+        self.results.show(
+            [advice("x", Action.TRADER, where="Prapor", needs=quest, elsewhere=2)]
+        )
+        self.assertEqual(self.column("needs"), ["2 seen elsewhere, for 2x Grenadier"])
+
     def test_stacks_count_every_unit(self):
         def stack(n, action, **more):
             return advice(

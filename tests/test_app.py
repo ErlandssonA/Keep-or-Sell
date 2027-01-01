@@ -40,7 +40,7 @@ class Races(unittest.TestCase):
                 game=game,
                 progress=progress,
                 level=settings["player_level"],
-                advise=lambda scanned, counts: [
+                advise=lambda scanned, counts, *_: [
                     (game.mode, i, n) for (i, _), n in zip(scanned, counts)
                 ],
             )
@@ -53,6 +53,7 @@ class Races(unittest.TestCase):
             (app_module, "game_monitor", lambda: (-1920, 60, 0, 1140)),
             (app_module.ImageGrab, "grab", self.grab),
             (app_module.vision, "scan", self.scan),
+            (app_module.vision, "read_stash", lambda *_: None),
             (app_module.vision, "learn_from", lambda *_: []),
         ):
             patch = mock.patch.object(target, name, new)
@@ -67,6 +68,7 @@ class Races(unittest.TestCase):
         a.busy = a.updating = False
         a.hotkey, a.hotkey_problem = mock.Mock(), ""
         a.status, a.form, a.overlay = mock.Mock(), mock.Mock(), mock.Mock()
+        a.memory, a.remembered = app_module.Memory(), mock.Mock()
         a._show_scan = mock.Mock()
         self.warnings = []
         a.warnings = []
@@ -197,6 +199,34 @@ class Races(unittest.TestCase):
         self.assertEqual(corner, (-1920, 60))
         self.assertEqual([d.item_id for d in dets], ["bolts"])
         self.assertEqual(advice, [("regular", "bolts", 7)])
+
+    def test_scans_go_through_the_memory_until_it_is_cleared(self):
+        self.ready()
+        a = self.app
+        seen = mock.Mock(__len__=lambda _: 3, lined_up=True)
+        seen.advise.return_value = ["advice"]
+        a.memory = seen
+        grab, *args = self.start_scan()
+        grab(*args)
+        self.assertEqual(self.threads[0][1][-1], seen)
+        a._clear_memory()  # during the scan
+        self.assertEqual(len(a.memory), 0)
+        a.remembered.set.assert_called_with("Nothing remembered")
+        self.settle()
+        self.assertEqual(a._show_scan.call_args.args[3], ["advice"])
+        seen.advise.assert_called_once()
+        self.assertIsNot(a.memory, seen)
+
+    def test_mode_and_token_changes_clear_the_memory_but_refreshes_do_not(self):
+        self.ready()
+        before = self.app.memory
+        self.app._load(force=True)
+        self.save(player_level=40)
+        self.settle()
+        self.assertIs(self.app.memory, before)
+        self.save(mode="pve")
+        self.settle()
+        self.assertIsNot(self.app.memory, before)
 
     def test_scan_is_dropped_after_a_mode_change(self):
         for when in ("before the screenshot", "while scanning"):

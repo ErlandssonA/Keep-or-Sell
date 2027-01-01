@@ -3,6 +3,8 @@
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
 import cv2
 import numpy as np
@@ -10,6 +12,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from keep_or_sell import vision
 from keep_or_sell.vision import S
+from keep_or_sell.vision import stash as stash_module
 from keep_or_sell.vision.text import items_named, other_name, read_stacks
 
 ICONS = {"a": (1, 1), "b": (1, 1), "c": (2, 1), "d": (1, 2), "e": (2, 2)}
@@ -280,6 +283,67 @@ def grid(x, y, cols, rows):
         [(x + i * S, x + (i + 1) * S) for i in range(cols)],
         [(y + i * S, y + (i + 1) * S) for i in range(rows)],
     )
+
+
+class WhereInTheStash(unittest.TestCase):
+    TOP, LEFT, ROWS = 80, 1264, 13
+
+    def setUp(self):
+        self.index = SimpleNamespace(by_name={}, ids={})
+
+    def stash(self, top, thumb=(200, 378)):
+        """A 1080p screen whose first full row starts at top, and two items."""
+        img = np.full((1080, 1920, 3), 12, np.uint8)
+        end, right = self.TOP + 867, self.LEFT + 10 * S
+        for x in range(self.LEFT, right + 1, S):
+            img[self.TOP : end, x] = 84
+        for y in range(top - S, end, S):
+            if y >= self.TOP:
+                img[y, self.LEFT : right + 1] = 84
+        if thumb:
+            img[thumb[0] : thumb[1], right + 4 : right + 9] = 200
+        dets = [
+            vision.Detection("a", self.LEFT, top, 64, 64, 1, False, by_name=True),
+            vision.Detection("b", self.LEFT, top + S, 64, 64, 1, False, by_name=True),
+        ]
+        return img, dets
+
+    def read(self, img, dets):
+        return vision.read_stash(img, self.index, dets)
+
+    def test_rows_and_scrollbar(self):
+        for top, above in ((self.TOP, 0), (self.TOP + 30, -30 / S)):
+            with self.subTest(top):
+                stash = self.read(*self.stash(top))
+                self.assertEqual((stash.left, stash.first), (self.LEFT, top))
+                self.assertEqual(stash.rows, 13)
+                self.assertAlmostEqual(stash.above, above, delta=0.03)
+                self.assertAlmostEqual(stash.scroll, 120 / 178 * 867 / S, delta=0.3)
+
+    def test_names_in_the_row_cut_off_at_the_bottom(self):
+        self.index.by_name = {"1EDX": [((1, 1), 0)], "RAC": [((2, 1), 0)]}
+        self.index.ids = {(1, 1): ["ledx"], (2, 1): ["rac"]}
+        texts = ["LEDX", "", "", "RAC"] + [""] * 6
+        with mock.patch.object(stash_module, "read_cells", return_value=[texts]):
+            stash = self.read(*self.stash(self.TOP))
+        # upright, its name is in its second column; turned, in its only one
+        self.assertEqual(
+            stash.cut, [("ledx", 0, 1, 1), ("rac", 2, 2, 1), ("rac", 3, 1, 2)]
+        )
+
+    def test_uncertain_screens_are_none(self):
+        img, dets = self.stash(self.TOP)
+        for d in dets:
+            d.by_name = False  # as on a trader's Sell screen
+        self.assertIsNone(self.read(img, dets))
+        self.assertIsNone(self.read(*self.stash(self.TOP, thumb=None)))
+        img, dets = self.stash(self.TOP)
+        x, y = self.LEFT + 90, 300  # a container open over the stash
+        img[y - 20 : y + 5 * S + 20, x - 20 : x + 5 * S + 20] = 12
+        for n in range(6):
+            img[y : y + 5 * S + 1, x + n * S] = 84
+            img[y + n * S, x : x + 5 * S + 1] = 84
+        self.assertIsNone(self.read(img, dets))
 
 
 class Helpers(unittest.TestCase):

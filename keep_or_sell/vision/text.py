@@ -65,7 +65,7 @@ def load_reader():
     return _recognizer
 
 
-def _read_cells(
+def read_cells(
     screen,
     cols,
     rows,
@@ -117,7 +117,7 @@ def read_labels(screen: np.ndarray, cols, rows, scale: float):
     trader's Sell screen, which has no names; otherwise prices and counts
     are None. A count is 1 where no stack size is printed.
     """
-    top = _read_cells(screen, cols, rows, scale, NAME_BOX)
+    top = read_cells(screen, cols, rows, scale, NAME_BOX)
     prices = [
         [int(m[1]) if (m := _PRICE.fullmatch(t)) else 0 for t in row] for row in top
     ]
@@ -126,14 +126,14 @@ def read_labels(screen: np.ndarray, cols, rows, scale: float):
     if n_prices * 2 < n_texts:
         return [[norm_name(t) for t in row] for row in top], None, None
     names = [[""] * len(cols) for _ in rows]
-    bottom = _read_cells(screen, cols, rows, scale, COUNT_BOX)
+    bottom = read_cells(screen, cols, rows, scale, COUNT_BOX)
     counts = [[int(t) if t.isdigit() and int(t) else 1 for t in row] for row in bottom]
     return names, prices, counts
 
 
 def read_stacks(screen: np.ndarray, cols, rows, scale: float, cells) -> dict:
     """Stack sizes by (row, col), for those of cells where one is certain."""
-    texts = _read_cells(
+    texts = read_cells(
         screen, cols, rows, scale, COUNT_BOX, cells, STACK_CONFIDENCE, STACK_WIDTH
     )
     return {(r, c): int(t) for r, c in cells if _STACK.fullmatch(t := texts[r][c])}

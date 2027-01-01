@@ -20,6 +20,7 @@ import numpy as np
 from PIL import ImageGrab
 
 from . import __version__, advisor, gamedata, storage, tracker, update, vision
+from .memory import Memory
 from .ui import theme
 from .ui.overlay import Overlay
 from .ui.results import Results
@@ -48,6 +49,7 @@ class App:
         self.source = None  # the mode and token those were loaded for
         self.warnings: list[str] = []  # what is missing from those
         self.index = None  # the item icons, the same for every mode
+        self.memory = Memory()  # what earlier scans saw; replaced to clear it
         self.busy = False  # loading or scanning; one at a time
         # the load to start when that is done: None, or its force argument
         self.reload: bool | None = None
@@ -80,7 +82,7 @@ class App:
         self.warning.bind(
             "<Configure>", lambda e: self.warning.configure(wraplength=e.width - 24)
         )
-        self._build_credit()  # packed before the table, which takes the rest
+        self._build_footer()  # packed before the table, which takes the rest
         self.results = Results(root)
         self.overlay = Overlay(root)
 
@@ -112,15 +114,19 @@ class App:
         # packed on the right only once a newer release is found
         self.update_button = ttk.Button(bar, style="Accent.TButton")
 
-    def _build_credit(self):
+    def _build_footer(self):
+        bar = ttk.Frame(self.root, padding=(12, 0, 12, 6))
+        bar.pack(side="bottom", fill="x")
+        ttk.Button(bar, text="Clear", command=self._clear_memory).pack(side="left")
+        self.remembered = tk.StringVar()
+        ttk.Label(
+            bar, textvariable=self.remembered, style="Muted.TLabel", padding=(8, 0)
+        ).pack(side="left")
+        self._show_memory()
         link = ttk.Label(
-            self.root,
-            text="Made by Erlandsson",
-            style="Link.TLabel",
-            cursor="hand2",
-            padding=(12, 0, 12, 6),
+            bar, text="Made by Erlandsson", style="Link.TLabel", cursor="hand2"
         )
-        link.pack(side="bottom", anchor="e")
+        link.pack(side="right")
         link.bind("<Button-1>", lambda _: webbrowser.open(AUTHOR_URL))
         link.bind("<Enter>", lambda _: link.configure(foreground=theme.TEXT))
         link.bind("<Leave>", lambda _: link.configure(foreground=theme.MUTED))
@@ -264,6 +270,8 @@ class App:
     def _use(self, s: dict, game, progress, adv, warnings: list[str]):
         """Advise with a finished load from now on."""
         self.game, self.progress, self.advisor = game, progress, adv
+        if self.source != _source(s):  # another stash, or other needs
+            self._forget()
         self.source = _source(s)
         self.index.set_prices(game.items)
         self.form.set_traders(game)
@@ -303,10 +311,10 @@ class App:
         self.overlay.hide()
         self.status.set("Scanning...")
         # what this scan uses, even if the user changes the settings meanwhile
-        used = (self.advisor, dict(self.settings))
+        used = (self.advisor, dict(self.settings), self.memory)
         self.root.after(OVERLAY_HIDE_MS, self._grab, *used)
 
-    def _grab(self, adv: advisor.Advisor, s: dict):
+    def _grab(self, adv: advisor.Advisor, s: dict, memory: Memory):
         try:
             monitor = game_monitor()
             image = ImageGrab.grab(monitor, all_screens=True)
@@ -315,11 +323,16 @@ class App:
             log.exception("Screenshot failed")
             self.events.put(("error", f"Screenshot failed: {e}"))
             return
-        args = (shot, monitor[:2], adv, s)
+        args = (shot, monitor[:2], adv, s, memory)
         threading.Thread(target=self._scan_worker, args=args, daemon=True).start()
 
     def _scan_worker(
-        self, shot: np.ndarray, corner: tuple, adv: advisor.Advisor, s: dict
+        self,
+        shot: np.ndarray,
+        corner: tuple,
+        adv: advisor.Advisor,
+        s: dict,
+        memory: Memory,
     ):
         try:
             started = time.time()
@@ -327,9 +340,8 @@ class App:
             dets = [
                 d for d in vision.scan(shot, self.index) if d.item_id in adv.game.items
             ]
-            advice = adv.advise(
-                [(d.item_id, d.fir) for d in dets], [d.count for d in dets]
-            )
+            stash = vision.read_stash(shot, self.index, dets)
+            advice = memory.advise(adv, dets, stash, time.monotonic())
             self._learn(shot, dets)
             seconds = time.time() - started
             self.events.put(("scanned", s, shot, corner, dets, advice, seconds))
@@ -352,8 +364,11 @@ class App:
         h, w = shot.shape[:2]
         self.overlay.show(w, h, dets, advice, corner)
         self.results.show(advice)
+        self._show_memory()
         priced = sum(a.action != advisor.Action.NONE for a in advice)
         hint = ""
+        if not self.memory.lined_up:
+            hint = " Counted on its own: too few items match earlier scans."
         if not self.index.learned and not any(d.by_name for d in dets):
             hint = (
                 " Tip: scan your stash once on the Character screen too, so the"
@@ -363,6 +378,19 @@ class App:
             f"Found {len(dets)} items ({priced} priced) in {seconds:.1f}s."
             f" {self.settings['hotkey']} hides the overlay.{hint}"
         )
+
+    def _clear_memory(self):
+        self._forget()
+        self.status.set("Earlier scans are forgotten. The next one starts over.")
+
+    def _forget(self):
+        """A scan that is running keeps the old memory, so it can't fill the new."""
+        self.memory = Memory()
+        self._show_memory()
+
+    def _show_memory(self):
+        n = len(self.memory)
+        self.remembered.set(f"{n} items remembered" if n else "Nothing remembered")
 
     def _save_debug(self):
         if not self.last_scan:

@@ -302,10 +302,23 @@ class Advise(unittest.TestCase):
         self.assertEqual([a.requires_fir for a in out], [False, True, True])
         self.assertEqual([a.spare for a in out], [0, 0, 10])
 
+    def test_copies_elsewhere_leave_less_for_new_ones(self):
+        def advise(fir, kept, elsewhere):
+            (a,) = self.adv.advise([("bolts", fir)], [1], [kept], {"bolts": elsewhere})
+            return str(a.action), a.elsewhere, a.filled
+
+        # one more is needed, found in raid
+        self.assertEqual(advise(True, (0, 0), (0, 0)), ("KEEP", 0, (1, 0)))
+        self.assertEqual(advise(True, (0, 0), (1, 0)), ("FLEA", 1, (0, 0)))
+        self.assertEqual(advise(None, (1, 0), (1, 0)), ("KEEP", 0, (1, 0)))
+        self.assertEqual(advise(False, (0, 0), (1, 0)), ("FLEA", 0, (0, 0)))
+
     def test_labels(self):
         keep, flea = self.adv.advise([("bolts", True), ("bolts", True)])
         self.assertEqual(advisor.label(keep), ("KEEP Quest", "Open task"))
         self.assertEqual(advisor.label(flea)[1], "Flea")
+        flea.elsewhere = 2
+        self.assertEqual(advisor.label(flea)[1:], ("Flea", "2 elsewhere"))
 
 
 class Ammo(unittest.TestCase):

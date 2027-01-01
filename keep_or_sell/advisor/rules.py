@@ -84,7 +84,11 @@ class Advisor:
         return trader, trader_price, flea_net, level
 
     def advise(
-        self, scanned: list[tuple[str, bool | None]], counts: list[int] | None = None
+        self,
+        scanned: list[tuple[str, bool | None]],
+        counts: list[int] | None = None,
+        kept: list[tuple[int, int]] | None = None,
+        elsewhere: dict[str, tuple[int, int]] | None = None,
     ) -> list[Advice]:
         """Advice per scanned (item id, found in raid), in scan order.
 
@@ -94,7 +98,14 @@ class Advisor:
         stack that is only partly needed is kept. A copy that is surely not
         found in raid only fills needs that don't ask for found in raid, and
         one that may be is used after those that surely are.
+
+        The rest is about earlier scans, in units like Advice.filled: kept has
+        what each copy was kept for then, elsewhere what copies of an item that
+        are not on screen are kept for. Those leave less for new copies, but a
+        copy that was kept stays kept unless others on screen take its place.
         """
+        kept = kept or [(0, 0)] * len(scanned)
+        elsewhere = elsewhere or {}
         left_fir: dict[str, int] = defaultdict(int)
         left_any: dict[str, int] = defaultdict(int)
         for item_id, needs in self.needs.items():
@@ -103,7 +114,9 @@ class Advisor:
 
         out: list[Advice | None] = [None] * len(scanned)
         # unsure copies last: one that surely is found in raid goes first
-        for n in sorted(range(len(scanned)), key=lambda n: scanned[n][1] is None):
+        for n in sorted(
+            range(len(scanned)), key=lambda n: (scanned[n][1] is None, not any(kept[n]))
+        ):
             item_id, fir = scanned[n]
             item = self.game.items[item_id]
             count = counts[n] if counts else 1
@@ -129,8 +142,16 @@ class Advisor:
             if r:
                 a.pen, a.ammo_rank = r.pen, r.rank_text
 
-            for_fir = min(count, left_fir[item_id]) if fir is not False else 0
-            for_any = min(count - for_fir, left_any[item_id])
+            need_fir = left_fir[item_id] if fir is not False else 0
+            need_any = left_any[item_id]
+            other_fir, other_any = elsewhere.get(item_id, (0, 0))
+            was_fir, was_any = kept[n]
+            for_fir = min(count, max(need_fir - other_fir, min(was_fir, need_fir)))
+            for_any = min(
+                count - for_fir, max(need_any - other_any, min(was_any, need_any))
+            )
+            if (need_fir or need_any) and not (for_fir or for_any):
+                a.elsewhere = other_any + (other_fir if fir is not False else 0)
             if item_id in MONEY:
                 a.action = Action.MONEY
             elif for_fir or for_any:
@@ -139,6 +160,7 @@ class Advisor:
                 a.action, a.where = Action.KEEP, need_summary(a.needs)
                 a.requires_fir = for_fir > 0
                 a.spare = count - for_fir - for_any
+                a.filled = (for_fir, for_any)
             elif r and worth_keeping(r, self.ammo_share):
                 a.action = Action.KEEP
                 a.needs = []  # other copies fill those

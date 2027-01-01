@@ -94,7 +94,7 @@ class Results:
         t.delete(*t.get_children())
         groups: dict[tuple, list[Advice]] = {}
         for a in advice:
-            key = (a.item_id, a.action, a.requires_fir, a.where)
+            key = (a.item_id, a.action, a.requires_fir, a.where, a.elsewhere)
             groups.setdefault(key, []).append(a)
         rank = {action: i for i, action in enumerate(ACTION_ORDER)}
         for group in sorted(
@@ -106,6 +106,10 @@ class Results:
             selling = a.action in (Action.FLEA, Action.TRADER)
             why_kept = a.where if a.action == Action.KEEP else ""
             needed_for = need_summary(a.needs) or why_kept
+            if a.elsewhere:
+                needed_for = f"{a.elsewhere} seen elsewhere, for {needed_for}"
+            if spare:
+                needed_for += f" ({spare} to spare)"
             t.insert(
                 "",
                 "end",
@@ -118,7 +122,7 @@ class Results:
                     rub(a.price // a.count),
                     rub(a.price // a.count * qty),
                     rub(a.per_slot * qty // a.count // len(group)),
-                    f"{needed_for} ({spare} to spare)" if spare else needed_for,
+                    needed_for,
                 ),
                 tags=(a.action,),
             )

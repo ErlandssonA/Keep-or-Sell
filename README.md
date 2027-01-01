@@ -100,7 +100,9 @@ first start.)
    - **green**: sell to the trader shown
    - **blue**: sell on the flea market
    - **gray**: nobody buys it
-2. Press **F8** again to hide the overlay. Scroll the stash and repeat.
+2. Press **F8** again to hide the overlay. Scroll the stash and repeat. Leave
+   about two rows of the last scan on screen, so the app can
+   [count across scans](#counting-across-scans).
 3. When you sell, scan the trader's **Sell** screen the same way. Trader screens
    show prices instead of item names, so scan the Character screen once first:
    the app remembers how your items look and recognizes them on trader screens
@@ -116,6 +118,31 @@ each by name. Click a column heading to sort by it, and again to reverse; the
 order stays for the next scans. The line above the list shows how much you get
 per trader. A stack of ammo counts with all its rounds: in **Qty**, in the values
 and on the overlay. Only the number of items to sell or keep counts it as one.
+
+### Counting across scans
+
+The app remembers the items it saw in your stash. If a quest needs 2, you have 2
+at the top and 2 more further down, the first 2 you scan are kept and the others
+are marked to sell. The list then says why, such as `2 seen elsewhere, for 2x
+Grenadier`, and so does the overlay if it fits: `2 elsewhere`.
+
+- Scans are lined up by the items they share, so scroll with about two rows of
+  overlap. A scan far from the others is remembered too. If a scan can't be
+  lined up, only the items on screen count and the app says so.
+- **Scan again after you move, sell or hand in items.** A new scan replaces the
+  rows it shows, but the app can't know what changed in rows you don't show it.
+  An item you moved counts twice until its old place is scanned again. Before you
+  sell something you need, check that the others are still there.
+- Only items whose name was read count for other scans. Items that are hidden by
+  a tooltip, or not recognized because a filter dims them, stop counting until a
+  scan finds them again.
+- Trader screens and open containers are never remembered: there only the items
+  on screen count.
+- The bottom left shows how many items are remembered. Press **Clear** there to
+  start over, for example after you sorted the stash. The memory also clears when
+  you change the mode or token, when the app sees that the stash was sorted, and
+  when you close the app. Items are forgotten 30 minutes after they were last
+  seen.
 
 If something is missing, such as your TarkovTracker progress, or another app
 uses your hotkey, an amber message above the list says what and what to do about
@@ -150,8 +177,9 @@ as open. Prices refresh every 15 minutes, or with **Refresh prices**.
 ## How it decides
 
 - **Quests and hideout**: hand-over and plant objectives from tarkov.dev, minus
-  what TarkovTracker says you already did. Each copy on screen fills one open
-  need: if a quest needs 2 and you have 3, the third is marked to sell.
+  what TarkovTracker says you already did. Each copy on screen, or seen on
+  [earlier scans](#counting-across-scans), fills one open need: if a quest needs
+  2 and you have 3, the third is marked to sell.
   "Hand over any one of these 10 items" objectives never block a sale. A stack
   fills as many as it has, and is kept whole if only part of it is needed: the
   list then shows how many are left over, such as `40x Quest (20 to spare)`.
@@ -231,8 +259,10 @@ you pick another mode.
 - With more than one monitor, the app scans the one you last clicked in, so click
   in the game before you press the hotkey. After **Scan in 3 s** without
   clicking in the game, it scans a monitor the app is not on.
-- Only items on screen count. If a quest needs 2 and 2 more are further down
-  the stash, the items on screen are still marked keep.
+- Items in containers only count while the container is open, and only for that
+  scan. The app can't tell two of the same containers apart.
+- The app can't see what you changed since the last scan of a part of the stash.
+  See [Counting across scans](#counting-across-scans).
 
 If a scan looks wrong, press **Save debug image**: it saves the screenshot and
 what was detected to `%LOCALAPPDATA%\KeepOrSell\debug`. The log is
@@ -302,7 +332,8 @@ This project is not affiliated with or endorsed by Battlestate Games.
 Everything stays on your PC, in `%LOCALAPPDATA%\KeepOrSell`: settings,
 cached prices, item icons and the item crops the app learns from. Your
 TarkovTracker token is only sent to TarkovTracker to read your progress.
-Screenshots are kept only in memory, unless you press **Save debug image**.
+Screenshots are kept only in memory, unless you press **Save debug image**. The
+list of items seen in your stash is never saved.
 At start and every 4 hours while it is open, the app asks GitHub for the latest
 release number to offer updates; it sends nothing about you. There is no telemetry.
 
@@ -330,9 +361,13 @@ release number to offer updates; it sends nothing about you. There is no telemet
 8. Items that stack, such as ammo, get their stack size read at the bottom right
    on every screen. It must be certain and not far above tarkov.dev's maximum
    stack. Rounds in a magazine and uses left are never read as a stack.
-9. Prices, quests and hideout data come from the tarkov.dev JSON API, the list of
-   removed quests from this repository's `data` branch, and progress from the
-   TarkovTracker API.
+9. Scans of the stash are lined up by items found in both, at the same distance
+   in rows. At least three different items must fit, and no other distance may
+   fit more than half as well. The scrollbar only rules out distances that can't
+   be right.
+10. Prices, quests and hideout data come from the tarkov.dev JSON API, the list of
+    removed quests from this repository's `data` branch, and progress from the
+    TarkovTracker API.
 
 ## Run from source
 
@@ -350,6 +385,7 @@ Where things live in `keep_or_sell/`:
 | --- | --- |
 | `vision/` | Finds items in a screenshot: grid lines, text, icon matching |
 | `advisor/` | Decides keep or sell: quest and hideout needs, ammo, flea fees |
+| `memory.py` | Lines up scans and remembers what was seen |
 | `gamedata.py`, `tracker.py` | tarkov.dev data, removed quests and TarkovTracker progress |
 | `app.py`, `ui/` | The window, the overlay and the background work |
 | `storage.py` | Settings and everything else kept on disk |
