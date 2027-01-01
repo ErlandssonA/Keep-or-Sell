@@ -91,6 +91,7 @@ first start.)
    seconds every recognized item gets a colored frame and a short label:
    - **amber**: keep, with the quest, hideout level, ammo rank or flea level
      that is the reason
+   - **red**: keep, for a quest or hideout level that needs it found in raid
    - **green**: sell to the trader shown
    - **blue**: sell on the flea market
    - **gray**: nobody buys it
@@ -100,9 +101,18 @@ first start.)
    the app remembers how your items look and recognizes them on trader screens
    from then on.
 
+Labels always stay inside their item: long ones shrink a little, then end in
+`...`. The app window has the full text.
+
 The app window lists the same items grouped, with the value of each, the total,
-value per slot and what needs them. The line above the list shows how much you
-get per trader.
+value per slot and what needs them. **Needs FIR** says **Yes** when those copies
+are kept for a need that asks for found in raid. Keeps come first, then sales,
+each by name. Click a column heading to sort by it, and again to reverse; the
+order stays for the next scans. The line above the list shows how much you get
+per trader.
+
+If something is missing, such as your TarkovTracker progress, an amber message
+above the list says what and what to do about it, until it is solved.
 
 <p align="center">
   <img src="docs/app.png" width="720" alt="The app window: settings, totals per trader and the item list">
@@ -112,7 +122,7 @@ get per trader.
 
 | Setting | What it does |
 | --- | --- |
-| **Mode** | PvP or PvE prices and quests. Pick the mode you play. |
+| **Mode** | PvP or PvE prices and quests. Pick the mode you play. If the data for a new mode can't be loaded, scanning waits until **Refresh prices** works, so you never get advice for the wrong mode. |
 | **TarkovTracker token** | Recommended. With a token the app knows your finished quests and hideout levels, your level and faction, so "keep" only shows what you still need. Without one, every quest and hideout level counts as open. |
 | **Hotkey** | `F8` by default. Combinations work too: `Ctrl+F9`, `Alt+Shift+S`. |
 | **Level** | Your level when no token is set. Flea unlocks at 15. |
@@ -122,8 +132,12 @@ get per trader.
 
 To get a token, sign in on [tarkovtracker.org](https://tarkovtracker.org), open
 Settings and create a token that can read your progress. TarkovTracker keeps PvP
-and PvE apart, so use the token for the mode you play. Prices refresh every 15
-minutes, or with **Refresh prices**.
+and PvE apart, so use the token for the mode you play: it starts with `PVP_` or
+`PVE_`. A token for another mode is not used, and neither is one for PvP
+Seasonal (`SZN_`), which the app does not support. TarkovTracker no longer
+accepts old tokens that start with `tt_`; create a new one. The app tells you
+when it can't use your token, and then counts every quest as open. Prices
+refresh every 15 minutes, or with **Refresh prices**.
 
 ## How it decides
 
@@ -131,6 +145,12 @@ minutes, or with **Refresh prices**.
   what TarkovTracker says you already did. Each copy on screen fills one open
   need: if a quest needs 2 and you have 3, the third is marked to sell.
   "Hand over any one of these 10 items" objectives never block a sale.
+- **Removed quests**: tarkov.dev still lists some quests that are no longer in
+  the game. The app skips those that
+  [blended-tarky-api](https://github.com/szepiz/tarkov-quest-data) marks as
+  removed, in both modes. It checks that list every 6 hours and uses its last
+  good copy when the site is down. Without any copy, or if the list looks wrong,
+  all quests count and the app says so.
 - **Found in raid**: the app looks for the game's FIR checkmark. A copy that is
   clearly not FIR is not kept for a need that requires FIR. When unsure, it
   keeps the item.
@@ -204,8 +224,11 @@ one. Use it at your own risk.
 - Registers the hotkey with the standard Windows `RegisterHotKey` call, like
   Discord, OBS or ShareX. It does not hook or log your keyboard.
 - Draws its own separate, transparent, click-through window on top of the game.
-- Downloads public data from `json.tarkov.dev` and, if you set a token, reads
-  your progress from `api.tarkovtracker.org`. Nothing else is sent anywhere.
+- Downloads public data: prices, quests and icons from tarkov.dev
+  (`json.tarkov.dev` and `assets.tarkov.dev`), and the list of removed quests
+  from `szepiz.github.io`. If you set a token, it reads your progress from
+  `api.tarkovtracker.org`. It looks for updates on GitHub. Nothing else is sent
+  anywhere.
 
 ### What it never does
 
@@ -269,8 +292,8 @@ it sends nothing about you. There is no telemetry.
    left and the stack size at its bottom right. Price divided by stack size is
    matched against tarkov.dev's trader prices (within 3%) to shortlist items,
    and the icon decides between them.
-8. Prices, quests and hideout data come from the tarkov.dev JSON API, progress
-   from the TarkovTracker API.
+8. Prices, quests and hideout data come from the tarkov.dev JSON API, the list of
+   removed quests from blended-tarky-api, and progress from the TarkovTracker API.
 
 ## Run from source
 
@@ -288,7 +311,7 @@ Where things live in `keep_or_sell/`:
 | --- | --- |
 | `vision/` | Finds items in a screenshot: grid lines, text, icon matching |
 | `advisor/` | Decides keep or sell: quest and hideout needs, ammo, flea fees |
-| `gamedata.py`, `tracker.py` | tarkov.dev data and TarkovTracker progress |
+| `gamedata.py`, `tracker.py` | tarkov.dev data, removed quests and TarkovTracker progress |
 | `app.py`, `ui/` | The window, the overlay and the background work |
 | `storage.py` | Settings and everything else kept on disk |
 | `win32.py` | Hotkey, click-through overlay and DPI setup |
@@ -319,6 +342,10 @@ Found a security problem? Please report it privately instead, as
 - Inspired by [RatScanner](https://github.com/RatScanner/RatScanner); the item
   background colors follow [RatStash](https://github.com/RatScanner/RatStash).
 - Item data, prices and icons: [tarkov.dev](https://tarkov.dev).
+- Removed quests: [blended-tarky-api](https://github.com/szepiz/tarkov-quest-data),
+  with data from the
+  [Escape from Tarkov Wiki](https://escapefromtarkov.fandom.com) contributors,
+  licensed [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/).
 - Quest and hideout progress: [TarkovTracker](https://tarkovtracker.org).
 - Offline text reading: [RapidOCR](https://github.com/RapidAI/RapidOCR).
 
