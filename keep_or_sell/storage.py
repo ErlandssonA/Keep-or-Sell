@@ -25,6 +25,7 @@ DEFAULTS = {
     "flea_min_gain": 5000,
     "ammo_keep": "good",
     "quest_max_level": MAX_LEVEL,
+    "intel_center_3": False,  # used when there is no TarkovTracker progress
 }
 
 log = logging.getLogger(__name__)

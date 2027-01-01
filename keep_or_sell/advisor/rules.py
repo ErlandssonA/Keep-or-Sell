@@ -17,7 +17,7 @@ from .advice import Action, Advice
 from .ammo import KEEP_SHARE, ammo_table, round_of, worth_keeping
 from .fees import flea_fee
 from .labels import need_summary, short_rub
-from .needs import MAX_LEVEL, MONEY, collect_needs
+from .needs import MAX_LEVEL, MONEY, collect_needs, has_fee_cut
 
 FLEA_WAIT_LEVELS = 3  # hold an item for the flea if it unlocks this soon
 FLEA_MIN_SHARE = 0.1  # the flea must also beat the trader by this share
@@ -27,8 +27,8 @@ class Advisor:
     """Advice for scanned items, given game data, progress and settings.
 
     progress is TarkovTracker's progress document, or None to treat every
-    quest and hideout level as open. Its player level overrides the
-    player_level setting.
+    quest and hideout level as open. Its player level and hideout override
+    the player_level and intel_center_3 settings.
     """
 
     def __init__(
@@ -52,7 +52,11 @@ class Advisor:
         self.flea_level = flea.get("minPlayerLevel", 15)
         self.offer_rate = flea.get("sellOfferFeeRate", 0.05)
         self.sale_rate = flea.get("sellRequirementFeeRate", 0.05)
-        self.intel3 = bool(s.get("intel_center_3", False))
+        self.intel3 = (
+            has_fee_cut(game.stations, progress)
+            if progress
+            else bool(s.get("intel_center_3", False))
+        )
         excluded = set(s.get("excluded_traders", []))
         self.traders = {
             tid: name for tid, name in game.traders.items() if name not in excluded

@@ -22,6 +22,7 @@ class SettingsForm(ttk.Frame):
         self.level = tk.IntVar(value=s["player_level"])
         self.flea_gain = tk.IntVar(value=s["flea_min_gain"])
         self.ammo = tk.StringVar(value=AMMO_LABELS.get(s["ammo_keep"], "Good"))
+        self.intel = tk.BooleanVar(value=bool(s["intel_center_3"]))
 
         def readonly_choice(var, values, width):
             return ttk.Combobox(
@@ -55,8 +56,11 @@ class SettingsForm(ttk.Frame):
         self._field(
             1, 4, "Keep ammo", readonly_choice(self.ammo, list(AMMO_LABELS.values()), 6)
         )
+        ttk.Checkbutton(
+            self, text="Intelligence Center level 3", variable=self.intel
+        ).grid(row=1, column=6, columnspan=2, sticky="w")
         ttk.Button(self, text="Save settings", command=on_save).grid(
-            row=1, column=6, sticky="w"
+            row=2, column=6, sticky="w", pady=3
         )
 
     def _field(self, row: int, col: int, text: str, widget: tk.Widget):
@@ -85,5 +89,6 @@ class SettingsForm(ttk.Frame):
             "tracker_token": self.token.get().strip(),
             "hotkey": hotkey,
             "ammo_keep": {v: k for k, v in AMMO_LABELS.items()}[self.ammo.get()],
+            "intel_center_3": self.intel.get(),
             **numbers,
         }

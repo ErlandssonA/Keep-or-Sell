@@ -129,6 +129,7 @@ it, until it is solved.
 | **TarkovTracker token** | Recommended. With a token the app knows your finished quests and hideout levels, your level and faction, so "keep" only shows what you still need. Without one, every quest and hideout level counts as open. |
 | **Hotkey** | `F8` by default. Combinations work too: `Ctrl+F9`, `Alt+Shift+S`. If another app uses the key, pick another, or close that app and press **Save settings** again. |
 | **Level** | Your level when no token is set. Flea unlocks at 15. |
+| **Intelligence Center level 3** | Check it if yours is built and no token is set: it makes the flea fee 30% lower. With a token the app reads it from your hideout progress. |
 | **Keep ammo** | Which rounds (and ammo packs) are always kept: **Best**, **Good** (default), **Most** or **Off**. See [Ammo](#ammo). |
 | **Flea only if it pays ₽ more** | The flea must beat the best trader by this much, and by at least 10%, since listing takes time. Default 5000. |
 | **Keep for quests up to level** | Quests that unlock above this level are ignored, so items only they need get sell advice. 79 (default) keeps items for every quest. See [Endgame quests](#endgame-quests). |
@@ -162,7 +163,7 @@ refresh every 15 minutes, or with **Refresh prices**.
   clearly not FIR is not kept for a need that requires FIR. When unsure, it
   keeps the item.
 - **Flea value**: lowest current listing minus the listing fee (tarkov.dev's
-  fee formula). Flea-banned items never go to the flea.
+  fee formula, 30% lower with a level 3 Intelligence Center). Flea-banned items never go to the flea.
 - **Flea level**: the flea unlocks at level 15, and many items need a higher
   level (20, 25, 30, 35 or 40). If you are at most 3 levels away and the flea
   then pays more than the best trader by the **Flea only if it pays ₽ more**

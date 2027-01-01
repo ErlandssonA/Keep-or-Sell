@@ -133,6 +133,33 @@ class FleaFee(unittest.TestCase):
         self.assertEqual(flea_fee(10_000, 10_000, 0.05, 0.05, intel3=True), 700)
 
 
+class IntelligenceCenter(unittest.TestCase):
+    def setUp(self):
+        self.game = game()
+        levels = [{"id": "ic-2", "level": 2, "bonuses": [{"type": "Other"}]}]
+        cut = {"type": "RagfairCommission", "value": -0.3}
+        levels.append({"id": "ic-3", "level": 3, "bonuses": [cut]})
+        self.game.stations["ic"] = {"name": "Any language", "levels": levels}
+
+    def test_progress_decides_when_there_is_some(self):
+        def cut(*modules, setting=False):
+            rows = [{"id": i, "complete": done} for i, done in modules]
+            progress = {**PROGRESS, "hideoutModulesProgress": rows}
+            return Advisor(self.game, progress, {"intel_center_3": setting}).intel3
+
+        self.assertTrue(cut(("ic-2", True), ("ic-3", True)))
+        self.assertFalse(cut(("ic-2", True), ("ic-3", False), setting=True))
+        self.assertFalse(cut(("ic-2", True), setting=True))
+
+    def test_setting_decides_without_progress(self):
+        adv = Advisor(self.game, None, {"intel_center_3": True})
+        self.assertTrue(adv.intel3)
+        self.assertFalse(Advisor(self.game, None, {}).intel3)
+        bolts = self.game.items["bolts"]
+        fees = [30000 - a.price(bolts)[2] for a in (Advisor(self.game), adv)]
+        self.assertAlmostEqual(fees[1], fees[0] * 0.7, delta=1)
+
+
 class Needs(unittest.TestCase):
     def test_progress_filters_done_tasks_objectives_faction_and_money(self):
         needs = advisor.collect_needs(game(), PROGRESS)
