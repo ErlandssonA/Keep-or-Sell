@@ -155,7 +155,8 @@ class Advisor:
             if item_id in MONEY:
                 a.action = Action.MONEY
             elif for_fir or for_any:
-                left_fir[item_id] -= for_fir
+                if fir:  # an unsure one may not count, so others are kept too
+                    left_fir[item_id] -= for_fir
                 left_any[item_id] -= for_any
                 a.action, a.where = Action.KEEP, need_summary(a.needs)
                 a.requires_fir = for_fir > 0

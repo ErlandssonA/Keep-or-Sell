@@ -201,6 +201,10 @@ class Advise(unittest.TestCase):
         out = self.adv.advise([("bolts", False), ("bolts", None)])
         self.assertEqual([a.action for a in out], ["FLEA", "KEEP"])
 
+    def test_every_unsure_copy_is_kept_until_a_sure_one_fills_the_fir_need(self):
+        out = self.adv.advise([("bolts", None), ("bolts", None)])
+        self.assertEqual([a.action for a in out], ["KEEP", "KEEP"])
+
     def test_sure_fir_copy_fills_a_fir_need_before_an_unsure_one(self):
         out = self.adv.advise([("bolts", None), ("nuts", None), ("bolts", True)])
         self.assertEqual([a.item_id for a in out], ["bolts", "nuts", "bolts"])
