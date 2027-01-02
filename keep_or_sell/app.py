@@ -7,6 +7,7 @@ events on a queue, which the Tk thread polls and applies.
 
 import logging
 import os
+import platform
 import queue
 import sys
 import threading
@@ -15,6 +16,7 @@ import tkinter as tk
 import webbrowser
 from pathlib import Path
 from tkinter import messagebox, ttk
+from urllib.parse import urlencode
 
 import numpy as np
 from PIL import ImageGrab
@@ -24,7 +26,7 @@ from .memory import Memory
 from .ui import theme
 from .ui.overlay import Overlay
 from .ui.results import Results
-from .ui.settings_form import SettingsForm
+from .ui.settings_form import MODE_LABELS, SettingsForm
 from .win32 import Hotkey, dark_title_bar, game_monitor, setup_process
 
 REFRESH_MS = 15 * 60 * 1000  # tarkov.dev updates flea prices about this often
@@ -33,7 +35,7 @@ POLL_MS = 50
 SCAN_DELAY_MS = 3000  # time to switch to the game after clicking Scan
 OVERLAY_HIDE_MS = 120  # lets the old overlay vanish before the screenshot
 ASSETS = Path(__file__).parent / "assets"
-ISSUES_URL = "https://github.com/ErlandssonA/Keep-or-Sell/issues/new/choose"
+ISSUE_URL = "https://github.com/ErlandssonA/Keep-or-Sell/issues/new"
 AUTHOR_URL = "https://github.com/ErlandssonA"
 
 log = logging.getLogger(__name__)
@@ -467,13 +469,41 @@ class App:
         os.startfile(folder)
 
     def _report_bug(self):
-        """Open the issue page, and the folder with the files it asks for."""
-        self.status.set(
-            "Attach log.txt and the images in the debug folder to your report."
-            " Never attach config.json: it holds your token."
-        )
-        webbrowser.open(ISSUES_URL)
-        os.startfile(storage.data_dir())
+        """Open a report with what the app knows filled in, and its files."""
+        files = "the log and two pictures of your last scan" if self.last_scan else ""
+        if not messagebox.askokcancel(
+            "Report a bug",
+            "This opens a report on GitHub, and a folder with"
+            f" {files or 'the log'}. Drag those files into the report. Nothing is"
+            " sent until you submit it yourself.\n\n"
+            + (
+                "Reports are public, and the pictures can show player names. Look"
+                " at them first, and cover or leave out what others should not see."
+                if files
+                else "Reports are public. Is an item marked wrong? Then press Cancel,"
+                " scan it, and press Report a bug right after."
+            ),
+            parent=self.root,
+        ):
+            return
+        if self.last_scan:
+            h, w = self.last_scan[0].shape[:2]
+        else:
+            w, h = self.root.winfo_screenwidth(), self.root.winfo_screenheight()
+        known = {
+            "template": "bug_report.yml",  # the others are the ids of its fields
+            "version": __version__,
+            "mode": MODE_LABELS.get(self.settings["mode"], ""),
+            "windows": f"Windows {platform.release()} ({platform.version()}), {w}x{h}",
+        }
+        try:
+            os.startfile(storage.save_report(self.last_scan))
+        except OSError as e:
+            log.exception("Could not save the files for a bug report")
+            self.status.set(f"Could not save the files for your report: {e}")
+        else:
+            self.status.set("Drag the files from the folder into your report.")
+        webbrowser.open(f"{ISSUE_URL}?{urlencode(known)}")
 
     # updates ------------------------------------------------------------
 

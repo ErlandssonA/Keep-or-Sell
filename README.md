@@ -288,11 +288,13 @@ you pick another mode.
   can be wrong, see [Counting across scans](#counting-across-scans).
 
 If a scan looks wrong, press **Save debug image**: it saves the screenshot and
-what was detected to `%LOCALAPPDATA%\KeepOrSell\debug`. The log is
-`%LOCALAPPDATA%\KeepOrSell\log.txt`. Then press **Report a bug**: it opens the
-issue page in your browser and the folder with these files, so you can attach
-them. Nothing is sent or filled in for you. Never attach `config.json` from that
-folder, because it holds your TarkovTracker token.
+what was detected to `%LOCALAPPDATA%\KeepOrSell\debug`. To report it, press
+**Report a bug** right after the scan. That saves the same pictures and the log in
+a folder of their own, and opens it next to a report in your browser with the app
+version, mode, Windows version and screen size filled in. Drag the files into the
+report. Nothing is sent until you submit it. Reports are public and the pictures can
+show player names, so cover or leave out what others should not see. Never attach
+`config.json`: it holds your TarkovTracker token.
 
 ## Is it safe?
 
@@ -355,7 +357,8 @@ This project is not affiliated with or endorsed by Battlestate Games.
 Everything stays on your PC, in `%LOCALAPPDATA%\KeepOrSell`: settings,
 cached prices, item icons and the item crops the app learns from. Your
 TarkovTracker token is only sent to TarkovTracker to read your progress.
-Screenshots are kept only in memory, unless you press **Save debug image**. The
+Screenshots are kept only in memory, unless you press **Save debug image** or
+**Report a bug**. The
 list of items seen in your stash is never saved.
 At start and every 4 hours while it is open, the app asks GitHub for the latest
 release number to offer updates; it sends nothing about you. There is no telemetry.
@@ -432,10 +435,9 @@ release for you to [check and publish](CONTRIBUTING.md#releases).
 
 ## Bugs and ideas
 
-Found a bug, a wrong mark or a crash, or have an idea? Please
-[open an issue](https://github.com/ErlandssonA/Keep-or-Sell/issues/new/choose)
-(or press **Report a bug** in the app) and pick **Bug report** or
-**Feature request**. Check the
+Found a bug, a wrong mark or a crash? Press **Report a bug** in the app. Have an
+idea, or does the app not start? Please
+[open an issue](https://github.com/ErlandssonA/Keep-or-Sell/issues/new/choose). Check the
 [open issues](https://github.com/ErlandssonA/Keep-or-Sell/issues) first, in
 case someone already reported it.
 

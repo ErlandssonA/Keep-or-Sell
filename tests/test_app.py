@@ -288,6 +288,29 @@ class Races(unittest.TestCase):
         self.assertIsNot(a.memory, seen)  # cleared
         self.assertEqual(a.memory_bar.method_calls[-1][0], "pack_forget")
 
+    def test_a_bug_report_is_filled_in_once_the_user_agrees(self):
+        a, opened = self.app, []
+        a.settings |= {"mode": "pve", "tracker_token": "PVP_secret"}
+        for agrees, scan in ((False, None), (True, None), (True, (SHOT, [], []))):
+            a.last_scan = scan
+            a.root.winfo_screenwidth.return_value = 2560
+            a.root.winfo_screenheight.return_value = 1440
+            with (
+                mock.patch.object(app_module.messagebox, "askokcancel") as ask,
+                mock.patch.object(app_module.webbrowser, "open", opened.append),
+                mock.patch.object(app_module.os, "startfile", create=True) as show,
+                mock.patch.object(app_module.storage, "save_report") as save,
+            ):
+                ask.return_value = agrees
+                a._report_bug()
+            self.assertEqual(show.called, agrees)
+            self.assertEqual(save.called, agrees)
+            self.assertEqual("player names" in ask.call_args.args[1], bool(scan))
+        self.assertEqual(len(opened), 2)
+        self.assertIn("template=bug_report.yml&version=dev&mode=PvE&", opened[0])
+        self.assertIn("2560x1440", opened[0])
+        self.assertNotIn("secret", "".join(opened))
+
     def test_scan_says_how_many_items_are_remembered_if_that_is_on(self):
         a = self.app
         a.results, a.index = mock.Mock(), mock.Mock(learned=True)
@@ -543,7 +566,7 @@ class Races(unittest.TestCase):
 
     def test_updates_are_checked_regularly_and_offered_on_one_button(self):
         a, asset = self.app, {"name": "zip"}
-        button = a.update_button = mock.Mock()
+        button = a.update_button = mock.MagicMock()
         with mock.patch.object(app_module.update, "check") as check:
             check.return_value = ("v9", asset)
             for _ in range(2):
@@ -564,7 +587,7 @@ class Races(unittest.TestCase):
 
     def test_no_update_check_while_installing(self):
         a = self.app
-        a.update_button = mock.Mock()
+        a.update_button = mock.MagicMock()
         a._check_updates()  # still running when the user clicks the button
         a._install_update({"name": "zip"})
         a.update_button.reset_mock()
@@ -578,20 +601,6 @@ class Races(unittest.TestCase):
             self.run_thread()
         a._check_updates()
         self.assertEqual(len(self.threads), 1)
-
-    def test_bug_report_opens_the_issue_page_and_folder_and_sends_nothing(self):
-        self.app.settings["tracker_token"] = "PVP_secret"
-        with (
-            mock.patch.object(app_module.webbrowser, "open") as browser,
-            mock.patch.object(app_module.os, "startfile", create=True) as folder,
-            mock.patch.object(app_module.storage, "data_dir", return_value="data"),
-        ):
-            self.app._report_bug()
-        browser.assert_called_once_with(
-            "https://github.com/ErlandssonA/Keep-or-Sell/issues/new/choose"
-        )
-        folder.assert_called_once_with("data")
-        self.assertIn("Never attach config.json", self.status())
 
 
 class Start(unittest.TestCase):

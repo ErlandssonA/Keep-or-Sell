@@ -13,9 +13,14 @@ body:
     id: version
     attributes:
       label: Version
-      description: Shown in the window title, e.g. 0.2.6. Write "source" if you run from source.
+      description: Shown at the bottom right of the app, e.g. 0.2.6. **Report a bug** in the app fills this in.
     validations:
       required: true
+  - type: input
+    id: mode
+    attributes:
+      label: Mode
+      placeholder: PvP, PvE or PvP Seasonal
   - type: input
     id: windows
     attributes:
@@ -26,6 +31,7 @@ body:
     attributes:
       label: Debug image and log
       description: >
-        For a wrong scan, press **Save debug image** and attach the files from
-        `%LOCALAPPDATA%\KeepOrSell\debug`, plus `%LOCALAPPDATA%\KeepOrSell\log.txt`.
-        Never paste your TarkovTracker token.
+        For a wrong mark, scan the item and press **Report a bug** in the app right
+        after. It opens a folder: drag its files in here. This report is public, and
+        the pictures can show player names, so cover or leave out what others should
+        not see. Never paste your TarkovTracker token.
