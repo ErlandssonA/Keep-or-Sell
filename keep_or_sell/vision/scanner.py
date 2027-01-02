@@ -47,6 +47,8 @@ PRICE_TIE = 0.15  # a fitting price outweighs a slightly better icon match
 EMPTY_GAP = 0.12  # an item must match this much better than empty cells
 # tarkov.dev's largest stack can be behind the game: 70 for 9x39, which has 80
 STACK_SLACK = 1.5
+LABEL_H = 16  # height of the row with an item's name or price
+TEXT_MIN = 150  # text is lighter; dimmed items reached 99
 EDGE_DRAWN = 0.85  # a cell side at least this drawn is a grid line
 EDGE_MISSING = 0.15  # one at most this drawn is covered by an item
 
@@ -181,6 +183,9 @@ def scan(
                 grid.taken[r : r + cand.hs, c : c + cand.ws] = True
                 x, y = cols[c][0], rows[r][0]
                 w, h = cand.ws * S + 1, cand.hs * S + 1
+                # a price proves that this is a Sell screen, not one without text
+                if grid.sell_screen and grid.priced.any() and _grayed_out(img, x, y, w):
+                    continue
                 item = Detection(
                     index.ids[cand.size][cand.pos],
                     round(x * scale),
@@ -321,6 +326,15 @@ def _price_candidates(img, grid: _Grid, r, c, price, index) -> set[Candidate]:
             sorted(out, key=lambda cand: -similarity(img, x, y, cand, index))[:VERIFY]
         )
     return out
+
+
+def _grayed_out(img, x, y, w) -> bool:
+    """Whether the trader of this Sell screen does not buy the item at (x, y).
+
+    Such an item is dimmed and has no price, so its label row has no light text.
+    That is certain even where a price can't be read.
+    """
+    return img[y + 1 : y + LABEL_H, x + 1 : x + w - 1].max() <= TEXT_MIN
 
 
 def _found_in_raid(img, x, y, w, h) -> bool | None:

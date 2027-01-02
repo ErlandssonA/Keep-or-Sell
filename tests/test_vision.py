@@ -225,6 +225,18 @@ class Stacks(unittest.TestCase):
                         marks = [fir for *_, fir, _ in cells[:3]]
                         self.assertEqual([d.fir for d in dets[:3]], marks)
 
+    def test_items_the_trader_does_not_buy_are_skipped(self):
+        for scale in (1, 4 / 3, 2):
+            with self.subTest(scale=scale):
+                cells = [*SELL, ("MEDKIT", "", "", False, 1)]
+                img = self.draw(cells, scale)
+                found = {d.item_id for d in vision.scan(img, self.index, scale)}
+                self.assertIn("MEDKIT", found)  # bright, so its price was not read
+                x = round((20 + 3 * S) * scale)
+                img[:, x:] = (img[:, x:] * 0.38).astype(np.uint8)  # as the game does
+                found = {d.item_id for d in vision.scan(img, self.index, scale)}
+                self.assertEqual(found, {"PS", "MAG"})
+
     def test_an_unknown_name_rules_out_all_but_dogtags(self):
         dogtag = self.items["MEDKIT"]
         dogtag["categories"] = [vision.icons.DOGTAGS]

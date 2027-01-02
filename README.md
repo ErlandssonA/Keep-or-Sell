@@ -263,6 +263,8 @@ you pick another mode.
   the attachments. Unknown items are left unmarked rather than guessed.
 - Items with the same short name and a similar icon (some magazine variants)
   can be mixed up.
+- On a trader's Sell screen, only items that trader buys are marked. The grayed
+  out ones are left out of the list too, as long as at least one price is in view.
 - On a trader's Sell screen, items the app has not seen on the Character
   screen are matched by price and icon only, so some stay unmarked.
 - With more than one monitor, the app scans the one you last clicked in, so click
@@ -366,7 +368,8 @@ release number to offer updates; it sends nothing about you. There is no telemet
 7. On a trader's Sell screen, each item shows the trader's price at its top
    left and the stack size at its bottom right. Price divided by stack size is
    matched against tarkov.dev's trader prices (within 3%) to shortlist items,
-   and the icon decides between them.
+   and the icon decides between them. Items the trader doesn't buy are dimmed and
+   have no price, so those are skipped.
 8. Items that stack, such as ammo, get their stack size read at the bottom right
    on every screen. It must be certain and not far above tarkov.dev's maximum
    stack. Rounds in a magazine and uses left are never read as a stack.
