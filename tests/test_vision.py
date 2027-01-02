@@ -134,6 +134,24 @@ class Scan(unittest.TestCase):
         self.assertEqual(index.priced(450), {"bp"})  # within 3%
         self.assertEqual(index.priced(200), set())
 
+    def test_items_found_by_price_at_every_loyalty_level_and_in_euros(self):
+        index = vision.IconIndex.__new__(vision.IconIndex)
+        levels = [(1, 1, 1), (2, 12, 0.46 / 0.44), (4, 40, 0.5 / 0.44)]
+        sp6 = {"price": 763, "priceRUB": 763, "rates": levels}
+        bp = {"price": 887, "priceRUB": 887, "rates": levels}
+        vest = {"price": 50, "priceRUB": 6355, "rates": levels}
+        index.set_prices(
+            {
+                k: {"sellToTrader": [o]}
+                for k, o in {"sp6": sp6, "bp": bp, "vest": vest}.items()
+            }
+        )
+        self.assertEqual(index.priced(763), {"sp6"})
+        self.assertEqual(index.priced(867), {"sp6", "bp"})  # the icon decides
+        self.assertEqual(index.priced(1008), {"bp"})
+        self.assertEqual(index.priced(57), {"vest"})
+        self.assertEqual(index.priced(6355), set())
+
     def test_scale_for_resolutions(self):
         self.assertEqual(vision.scale_for(1920, 1080), 1)
         self.assertAlmostEqual(vision.scale_for(2560, 1440), 4 / 3)

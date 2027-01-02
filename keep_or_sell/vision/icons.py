@@ -167,11 +167,18 @@ class IconIndex:
         return pos in self.learned.get(size, {}).values()
 
     def set_prices(self, items: dict):
-        """Index what traders pay per unit, to find items by their price."""
+        """Index what traders pay per unit, to find items by their price.
+
+        The player's loyalty levels are not known here, so every level counts.
+        Prices are in the trader's currency, as the Sell screen shows them.
+        """
         self.by_price = sorted(
-            (offer["priceRUB"], item_id)
-            for item_id, item in items.items()
-            for offer in item.get("sellToTrader") or []
+            {
+                ((offer.get("price") or offer["priceRUB"]) * rate, item_id)
+                for item_id, item in items.items()
+                for offer in item.get("sellToTrader") or []
+                for _, _, rate in offer.get("rates") or [(1, 0, 1)]
+            }
         )
 
     def priced(self, unit_price: float) -> set[str]:

@@ -231,6 +231,42 @@ class Advise(unittest.TestCase):
         self.assertEqual(a.action, "TRADER")  # flea net < 4000 + 5000
         self.assertEqual((a.where, a.price), ("Therapist", 4000))
 
+    def test_trader_price_follows_the_loyalty_level(self):
+        g = game()
+        g.items["nuts"]["sellToTrader"][0]["rates"] = [
+            (1, 1, 1),
+            (2, 12, 0.46 / 0.44),
+            (4, 40, 0.5 / 0.44),
+        ]
+
+        def pays(level, **progress):
+            adv = Advisor(g, {"playerLevel": level, **progress})
+            return adv.price(g.items["nuts"])[1]
+
+        self.assertEqual(
+            [pays(n) for n in (1, 11, 12, 39, 40)], [4000, 4000, 4182, 4182, 4545]
+        )
+        known = [{"id": "t1", "level": 2, "reputation": 0.6}]  # from TarkovTracker
+        self.assertEqual(pays(60, tradersProgress=known), 4182)
+        self.assertEqual(pays(1, tradersProgress=known), 4182)
+        other = [{"id": "t2", "level": 1}, {"id": "t1"}]  # t1's level is not known
+        self.assertEqual(pays(60, tradersProgress=other), 4545)
+
+    def test_flea_value_is_the_lower_of_lowest_offer_and_average(self):
+        g = game()
+        adv, bolts = Advisor(g), g.items["bolts"]
+        normal = adv.price(bolts)[2]
+        for low, average, same in (
+            (30000, None, True),
+            (None, 30000, True),
+            (30000, 90000, True),
+            (300000, 30000, True),  # one offer left, far above what it sells for
+            (None, None, False),
+        ):
+            with self.subTest(low=low, average=average):
+                bolts.update(lastLowPrice=low, avg24hPrice=average)
+                self.assertEqual(adv.price(bolts)[2], normal if same else 0)
+
     def test_excluded_traders_are_never_advised(self):
         adv = Advisor(game(), PROGRESS, {"excluded_traders": ["Therapist", "Gone"]})
         out = adv.advise([(i, False) for i in ("nuts", "cheap", "big", "junk")])

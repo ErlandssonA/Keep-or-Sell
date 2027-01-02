@@ -28,7 +28,8 @@ class Advisor:
 
     progress is TarkovTracker's progress document, or None to treat every
     quest and hideout level as open. Its player level and hideout override
-    the player_level and intel_center_3 settings.
+    the player_level and intel_center_3 settings. A trader's loyalty level
+    comes from it too, or else is the highest the player's level allows.
     """
 
     def __init__(
@@ -42,6 +43,11 @@ class Advisor:
         self.level = int(
             (progress or {}).get("playerLevel") or s.get("player_level", 15)
         )
+        self.trader_levels = {
+            t["id"]: t["level"]
+            for t in (progress or {}).get("tradersProgress") or []
+            if isinstance(t, dict) and "id" in t and isinstance(t.get("level"), int)
+        }
         self.flea_min_gain = int(s.get("flea_min_gain", 5000))
         mode = s.get("ammo_keep")
         mode = mode if isinstance(mode, str) else "good"
@@ -72,16 +78,31 @@ class Advisor:
         trader, trader_price = "", 0
         for offer in item.get("sellToTrader") or []:
             name = self.traders.get(offer["trader"])
-            if name and offer["priceRUB"] > trader_price:
-                trader, trader_price = name, offer["priceRUB"]
+            pays = round(offer["priceRUB"] * self._rate(offer))
+            if name and pays > trader_price:
+                trader, trader_price = name, pays
         flea_net = 0
-        listing = item.get("lastLowPrice") or item.get("avg24hPrice") or 0
+        # the lower one: with few offers, the cheapest left can ask far too much
+        known = filter(None, (item.get("lastLowPrice"), item.get("avg24hPrice")))
+        listing = min(known, default=0)
         if self.flea_on and listing and "noFlea" not in item["types"]:
             base = item.get("basePrice") or 0
             fee = flea_fee(listing, base, self.offer_rate, self.sale_rate, self.intel3)
             flea_net = listing - fee
         level = max(self.flea_level, item.get("minLevelForFlea") or 0)
         return trader, trader_price, flea_net, level
+
+    def _rate(self, offer: dict) -> float:
+        """What the trader pays this player, compared to loyalty level 1."""
+        known = self.trader_levels.get(offer["trader"])
+        return max(
+            (
+                rate
+                for level, player_level, rate in offer.get("rates") or []
+                if (level <= known if known else player_level <= self.level)
+            ),
+            default=1,
+        )
 
     def advise(
         self,

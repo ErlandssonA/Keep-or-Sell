@@ -146,6 +146,17 @@ def _set_season_prices(items: dict, flea: dict, prices: dict):
             )
 
 
+def _trader_rates(trader: dict) -> list[tuple[int, int, float]]:
+    """(loyalty level, player level it needs, pay compared to level 1) per level."""
+    levels = trader.get("levels") or []
+    first = next((lv["payRate"] for lv in levels if lv["level"] == 1), 0)
+    if not first:
+        return []
+    return [
+        (lv["level"], lv["requiredPlayerLevel"], lv["payRate"] / first) for lv in levels
+    ]
+
+
 def _removed_ids(data, tasks: dict) -> set[str]:
     """Ids of the quests in tasks that are no longer in the game.
 
@@ -212,6 +223,11 @@ class GameData:
         self.traders: dict[str, str] = {
             tid: en.get(t["name"], t["normalizedName"]) for tid, t in traders.items()
         }
+        # priceRUB is what a trader pays at loyalty level 1
+        rates = {tid: _trader_rates(t) for tid, t in traders.items()}
+        for i in self.items.values():
+            for offer in i.get("sellToTrader") or []:
+                offer["rates"] = rates.get(offer["trader"], [])
 
         tasks, en = _endpoint(mode, "tasks", TASKS_TTL)
         removed = _find_removed(tasks["tasks"])

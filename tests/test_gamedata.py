@@ -55,6 +55,28 @@ ERRORS = {
 }
 
 
+class TraderRates(unittest.TestCase):
+    def test_pay_is_compared_to_level_1(self):
+        def rates(*levels):
+            return gamedata._trader_rates(
+                {
+                    "levels": [
+                        {"level": n, "requiredPlayerLevel": need, "payRate": rate}
+                        for n, need, rate in levels
+                    ]
+                }
+            )
+
+        self.assertEqual(
+            rates((1, 1, 0.4), (2, 15, 0.45), (4, 35, 0.5)),
+            [(1, 1, 1), (2, 15, 0.45 / 0.4), (4, 35, 0.5 / 0.4)],
+        )
+        fence = rates((0, 1, 0.25), (1, 1, 0.25), (2, 1, 0.25))
+        self.assertEqual({rate for *_, rate in fence}, {1})
+        self.assertEqual(rates(), [])
+        self.assertEqual(rates((1, 1, 0)), [])  # buys nothing
+
+
 class RemovedQuests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -225,6 +247,18 @@ class Season(unittest.TestCase):
         net_price = 25600 - flea_fee(25600, 20000, 0.07, 0.07)
         self.assertEqual((scope.action, scope.price), ("FLEA", net_price))
         self.assertEqual((unlisted.action, unlisted.price), ("TRADER", 9000))
+
+    def test_trader_prices_use_the_loyalty_levels_of_the_mode(self):
+        self.data["traders"]["t"]["levels"] = [
+            {"level": 1, "requiredPlayerLevel": 1, "payRate": 0.4},
+            {"level": 2, "requiredPlayerLevel": 15, "payRate": 0.5},
+        ]
+        game = self.load()
+        pays = [
+            Advisor(game, None, {"player_level": n}).price(game.items["scope"])[1]
+            for n in (14, 15)
+        ]
+        self.assertEqual(pays, [9000, 11250])
 
     def test_no_exchange_rate_stops_the_load(self):
         for currencies in ({}, {"EUR": "gone"}, {"EUR": "scope"}):
