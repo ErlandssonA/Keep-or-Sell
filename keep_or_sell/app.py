@@ -403,9 +403,11 @@ class App:
                 " Tip: scan your stash once on the Character screen too, so the"
                 " app learns how your items look on trader screens."
             )
+        total = f" {self._remembered()}." if self.settings["remember_scans"] else ""
         hides = f" {self.settings['hotkey']} hides the overlay." if dets else ""
         self.status.set(
-            f"Found {len(dets)} items ({priced} priced) in {seconds:.1f}s.{hides}{hint}"
+            f"Found {len(dets)} items ({priced} priced) in {seconds:.1f}s."
+            f"{total}{hides}{hint}"
         )
 
     def _clear_memory(self):
@@ -422,8 +424,11 @@ class App:
             self.memory_bar.pack(side="left")
         else:
             self.memory_bar.pack_forget()
+        self.remembered.set(self._remembered())
+
+    def _remembered(self) -> str:
         n = len(self.memory)
-        self.remembered.set(f"{n} items remembered" if n else "Nothing remembered")
+        return f"{n} items remembered" if n else "Nothing remembered"
 
     def _save_debug(self):
         if not self.last_scan:

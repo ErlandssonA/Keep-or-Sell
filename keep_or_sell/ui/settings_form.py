@@ -85,10 +85,10 @@ class SettingsForm(ttk.Frame):
         self.trader_button.configure(menu=self.trader_menu)
         self._fill_traders(set())
         ttk.Button(self, text="Save settings", command=on_save).grid(
-            row=2, column=6, sticky="w", pady=3
+            row=3, column=6, sticky="w", pady=3
         )
         row = ttk.Frame(self)
-        row.grid(row=3, column=0, columnspan=7, sticky="w", pady=3)
+        row.grid(row=3, column=0, columnspan=6, sticky="w", pady=3)
         ttk.Checkbutton(
             row, text="Remember earlier scans (experimental)", variable=self.remember
         ).pack(side="left")

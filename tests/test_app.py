@@ -278,6 +278,15 @@ class Races(unittest.TestCase):
         self.assertIsNot(a.memory, seen)  # cleared
         self.assertEqual(a.memory_bar.method_calls[-1][0], "pack_forget")
 
+    def test_scan_says_how_many_items_are_remembered_if_that_is_on(self):
+        a = self.app
+        a.results, a.index = mock.Mock(), mock.Mock(learned=True)
+        a.memory = mock.Mock(__len__=lambda _: 3, lined_up=True)
+        for on in (False, True):
+            a.settings["remember_scans"] = on
+            App._show_scan(a, SHOT, (0, 0), [], [], 0.5)
+            self.assertEqual("3 items remembered." in self.status(), on)
+
     def test_mode_and_token_changes_clear_the_memory_but_refreshes_do_not(self):
         self.ready()
         before = self.app.memory
