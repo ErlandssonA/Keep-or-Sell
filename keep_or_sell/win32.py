@@ -2,11 +2,13 @@
 
 All of it is ordinary desktop-app behavior: a global hotkey registered with
 RegisterHotKey (the same mechanism Discord and OBS use), a window style
-that lets mouse clicks pass through the overlay, and DPI awareness. Nothing
-here touches the game's process, memory, files or input.
+that lets mouse clicks pass through the overlay, which monitor has the focused
+window, and DPI awareness. Nothing here touches the game's process, memory,
+files or input.
 """
 
 import ctypes
+import os
 import threading
 import tkinter as tk
 
@@ -135,6 +137,69 @@ def dark_title_bar(win: tk.Misc, color: str):
         set_int(DWMWA_USE_IMMERSIVE_DARK_MODE_OLD, 1)
     r, g, b = (int(color[i : i + 2], 16) for i in (1, 3, 5))
     set_int(DWMWA_CAPTION_COLOR, b << 16 | g << 8 | r)  # COLORREF is 0x00BBGGRR
+
+
+Rect = tuple[int, int, int, int]  # left, top, right, bottom in screen pixels
+
+
+def pick_monitor(monitors: list[Rect], focused: int, ours: bool) -> Rect:
+    """The monitor to scan: the one with the focused window, normally the game.
+
+    monitors has the main one first, focused is an index in it. ours means
+    the app itself has the focus, as after clicking its scan button. The game
+    is then on another monitor, if there is one.
+    """
+    if ours and len(monitors) > 1:
+        # shortcut: with 3 or more this can be the wrong one; focusing the
+        # game always works. Remember its monitor if people run into this.
+        return next(m for i, m in enumerate(monitors) if i != focused)
+    return monitors[focused]
+
+
+def game_monitor() -> Rect:
+    """pick_monitor for the windows and monitors as they are now."""
+    from ctypes import wintypes
+
+    user32 = ctypes.windll.user32
+    user32.GetForegroundWindow.restype = wintypes.HWND
+    user32.GetWindowThreadProcessId.argtypes = [
+        wintypes.HWND,
+        ctypes.POINTER(wintypes.DWORD),
+    ]
+    user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
+    user32.MonitorFromWindow.restype = wintypes.HMONITOR
+
+    found: list[tuple[int, Rect]] = []
+
+    @ctypes.WINFUNCTYPE(
+        wintypes.BOOL,
+        wintypes.HMONITOR,
+        wintypes.HDC,
+        ctypes.POINTER(wintypes.RECT),
+        wintypes.LPARAM,
+    )
+    def add(handle, _dc, rect, _data):
+        r = rect.contents
+        found.append((handle, (r.left, r.top, r.right, r.bottom)))
+        return True
+
+    user32.EnumDisplayMonitors.argtypes = [
+        wintypes.HDC,
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        wintypes.LPARAM,
+    ]
+    if not user32.EnumDisplayMonitors(None, None, add, 0) or not found:
+        raise OSError("Windows lists no monitors")
+    found.sort(key=lambda m: m[1][:2] != (0, 0))  # the main one is at 0, 0
+
+    window = user32.GetForegroundWindow()
+    pid = wintypes.DWORD()
+    user32.GetWindowThreadProcessId(window, ctypes.byref(pid))
+    main_if_none = 1  # MONITOR_DEFAULTTOPRIMARY
+    handle = user32.MonitorFromWindow(window, main_if_none)
+    focused = next((i for i, m in enumerate(found) if m[0] == handle), 0)
+    return pick_monitor([m[1] for m in found], focused, pid.value == os.getpid())
 
 
 def setup_process():

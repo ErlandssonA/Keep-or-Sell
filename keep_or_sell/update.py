@@ -22,6 +22,13 @@ from .net import HEADERS, get_json
 LATEST = "https://api.github.com/repos/ErlandssonA/Keep-or-Sell/releases/latest"
 ASSET = "KeepOrSell-windows.zip"
 EXE = "KeepOrSell.exe"
+DOWNLOAD = "https://github.com/ErlandssonA/Keep-or-Sell/releases/latest"
+FAILED = "--update-failed"  # starts the old version again, which then says so
+CANT_START = (
+    "The update failed, and Keep or Sell could not be started again.\n\n"
+    f"Download {ASSET} from {DOWNLOAD} and replace the app folder with it."
+    " Your settings are kept."
+)
 log = logging.getLogger(__name__)
 
 
@@ -79,13 +86,24 @@ def _wait(pid: int) -> bool:
     return done
 
 
+def _tell_cant_start():
+    """A plain Windows message: no version of the app is there to show it."""
+    warning_icon = 0x30
+    ctypes.windll.user32.MessageBoxW(None, CANT_START, "Keep or Sell", warning_icon)
+
+
 def apply(pid: int, app: Path):
-    """Run by the new exe: replace the app in `app` with itself, then start it."""
+    """Run by the new exe: replace the app in `app` with itself, then start it.
+
+    If that fails, the old version is put back and started with FAILED.
+    """
     src = Path(sys.executable).parent
     lib, old = app / "_internal", app / "_internal.old"
     if not _wait(pid):  # still open: leave it be, don't start a second copy
         log.error("Update skipped: the old app did not close")
+        _tell_cant_start()
         return
+    start = [str(app / EXE)]
     try:
         shutil.rmtree(old, ignore_errors=True)
         lib.rename(old)
@@ -95,11 +113,21 @@ def apply(pid: int, app: Path):
             os.replace(app / (EXE + ".new"), app / EXE)
         except OSError:  # put the old version back so the app still starts
             shutil.rmtree(lib, ignore_errors=True)
-            old.rename(lib)
+            try:
+                old.rename(lib)
+            except OSError:  # half a version must not run
+                log.exception("Update failed, and so did putting the old app back")
+                _tell_cant_start()
+                return
             raise
     except OSError:
         log.exception("Update failed")
-    subprocess.Popen([str(app / EXE)])
+        start.append(FAILED)
+    try:
+        subprocess.Popen(start)
+    except OSError:
+        log.exception("Could not start the app after the update")
+        _tell_cant_start()
 
 
 def cleanup():

@@ -18,14 +18,19 @@ import numpy as np
 from .advisor import MAX_LEVEL
 
 DEFAULTS = {
-    "mode": "regular",  # "regular" (PvP) or "pve"
+    "mode": "regular",  # "regular" (PvP), "pve" or "pvp-season"
     "tracker_token": "",
     "hotkey": "F8",
     "player_level": 15,  # used when TarkovTracker gives no level
     "flea_min_gain": 5000,
     "ammo_keep": "good",
     "quest_max_level": MAX_LEVEL,
+    "excluded_traders": [],  # names of traders the advice never sells to
+    "intel_center_3": False,  # used when there is no TarkovTracker progress
+    "remember_scans": False,  # count needs across stash scans, see memory.py
 }
+
+LOG_LINES = 2000  # of the log go into a bug report; it is never cut itself
 
 log = logging.getLogger(__name__)
 
@@ -52,6 +57,9 @@ def load_settings() -> dict:
             settings.update(json.loads(f.read_text("utf-8")))
         except ValueError:
             log.exception("Unreadable config.json, using defaults")
+    names = settings["excluded_traders"]  # not in the form before, so hand-made
+    names = names if isinstance(names, list) else []
+    settings["excluded_traders"] = [n for n in names if isinstance(n, str)]
     return settings
 
 
@@ -92,26 +100,50 @@ def save_learned_icon(item_id: str, icon: np.ndarray):
         log.exception("Could not save learned icon for %s", item_id)
 
 
-def save_debug_images(shot: np.ndarray, dets, advice) -> Path:
+def save_report(scan: tuple | None) -> Path:
+    """Save what a bug report needs in a folder of its own, and return that.
+
+    It holds the images of scan, see save_debug_images, and the end of the log.
+    The settings, with the player's token, are in another folder.
+    """
+    folder = data_dir() / "debug" / f"report-{time.strftime('%Y%m%d-%H%M%S')}"
+    folder.mkdir(parents=True, exist_ok=True)
+    if scan:
+        save_debug_images(*scan, folder)
+    text = (data_dir() / "log.txt").read_text(errors="replace")
+    home = str(Path.home())  # has the user's name, often their real one
+    for path in (home, home.replace("\\", "\\\\")):  # errors show it escaped
+        text = text.replace(path, "~")
+    lines = text.splitlines()[-LOG_LINES:]
+    (folder / "log.txt").write_text("\n".join(lines), "utf-8")
+    return folder
+
+
+def save_debug_images(shot: np.ndarray, dets, advice, folder: Path | None = None):
     """Save a scan's screenshot and a copy marked with what was found.
 
-    These are what a bug report needs. Returns their folder.
+    Returns their folder: the debug folder unless one is given.
     """
-    folder = data_dir() / "debug"
+    folder = folder or data_dir() / "debug"
     folder.mkdir(exist_ok=True)
     stamp = time.strftime("%Y%m%d-%H%M%S")
-    cv2.imwrite(str(folder / f"{stamp}-screen.png"), shot)
+    _write_png(folder / f"{stamp}-screen.png", shot)
     marked = shot.copy()
     for d, a in zip(dets, advice):
         cv2.rectangle(marked, (d.x, d.y), (d.x + d.w, d.y + d.h), (0, 255, 0), 2)
+        stack = f" x{d.count}" if d.count > 1 else ""
         cv2.putText(
             marked,
-            f"{a.short} {d.score:.2f}",
+            f"{a.short}{stack} {d.score:.2f}",
             (d.x + 3, d.y + d.h - 6),
             cv2.FONT_HERSHEY_SIMPLEX,
             0.4,
             (0, 255, 255),
             1,
         )
-    cv2.imwrite(str(folder / f"{stamp}-result.png"), marked)
+    _write_png(folder / f"{stamp}-result.png", marked)
     return folder
+
+
+def _write_png(file: Path, img: np.ndarray):
+    cv2.imencode(".png", img)[1].tofile(file)  # tofile for non-ASCII paths

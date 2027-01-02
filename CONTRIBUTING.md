@@ -42,6 +42,19 @@ Add a test when you change logic in `vision/` or `advisor/`. For changes to
 scanning or the overlay, a screenshot or debug image from before and after
 helps a lot.
 
+## The list of removed quests
+
+`.github/workflows/removed-quests.yml` runs every day and publishes
+`removed-quests.json` to the `data` branch. Don't edit that branch by hand: if
+a quest is wrong, fix the notice on its
+[wiki](https://escapefromtarkov.fandom.com) page.
+
+When something looks wrong the run fails and the old list stays. If it failed
+because many quests changed, read the added and dropped quests in its log. If
+they are right, start **Removed quests** by hand on `main` with **Publish even
+if many quests changed** checked. Pull requests that change the script or the
+workflow do a test run that publishes nothing.
+
 ## Pull requests
 
 Pull requests are squash-merged, so the title becomes the commit on `main`

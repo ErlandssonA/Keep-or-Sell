@@ -10,9 +10,10 @@ from three sources:
   shown on it.
 
 All candidates get a full template match, and the evidence decides: a read
-name wins, then a fitting price or an icon learned from the player's game,
-and only then a strong icon match alone. The chosen item's cells are marked
-taken, so the cells it covers are not tried again.
+name wins, and a name that fits no item rules out all but dogtags, which show
+a player's name. Then comes a fitting price or an icon learned from the
+player's game, and only then a strong icon match alone. The chosen item's cells
+are marked taken, so the cells it covers are not tried again.
 """
 
 from concurrent.futures import ThreadPoolExecutor
@@ -34,7 +35,7 @@ from .matcher import (
     similarity,
     turned,
 )
-from .text import items_named, read_labels
+from .text import items_named, other_name, read_labels, read_stacks
 
 MAX_SLOTS = 6  # largest item side tried; bigger items are rare loot
 VERIFY = 6  # candidates per source that get a full template match
@@ -42,13 +43,19 @@ ICON_MIN = 0.75  # needed by an icon match with no other evidence
 NAME_MIN = 0.15  # needed when the item's name was read; the name is the proof
 PRICE_MIN = 0.55  # needed when the trader's price fits the item
 LEARNED_MIN = 0.6  # needed against an icon learned from the player's game
-PRICE_TIE = 0.15  # a fitting price outweighs a slightly better icon match
+PRICE_TIE = 0.15  # a fitting price outweighs an icon match better by up to this
 EMPTY_GAP = 0.12  # an item must match this much better than empty cells
+# tarkov.dev's largest stack can be behind the game: 70 for 9x39, which has 80
+STACK_SLACK = 1.5
+LABEL_H = 16  # height of the row with an item's name or price
+TEXT_MIN = 150  # text is lighter; dimmed items reached 99
 EDGE_DRAWN = 0.85  # a cell side at least this drawn is a grid line
 EDGE_MISSING = 0.15  # one at most this drawn is covered by an item
 
-# OpenCV releases the GIL in matchTemplate, so threads give real parallelism.
+# OpenCV releases the GIL in matchTemplate, so threads give real parallelism. Its
+# own threads only get in the way: a single match is too small to split up.
 _pool = ThreadPoolExecutor(4)
+cv2.setNumThreads(1)
 _checkmark = cv2.imread(
     str(Path(__file__).parents[1] / "assets" / "check.png"), cv2.IMREAD_GRAYSCALE
 )
@@ -65,6 +72,7 @@ class Detection:
     rotated: bool
     fir: bool | None = None  # found-in-raid checkmark; None if unsure
     by_name: bool = False  # identified by its name, not only its icon
+    count: int = 1  # stack size; 1 if it can't be read for certain
 
 
 @dataclass
@@ -87,11 +95,14 @@ class _Grid:
     taken: np.ndarray  # covered by an item already found
 
     @classmethod
-    def read(cls, screen, scale, cols, rows, masks, index: IconIndex) -> "_Grid":
-        names, prices, counts = read_labels(screen, cols, rows, scale)
+    def read(cls, screen, scale, cols, rows, masks, index: IconIndex, seen) -> "_Grid":
+        tops, lefts = cell_edges(*masks, cols, rows)
+        # a name's cell is the top right one of its item: fits needs both sides
+        corners = (tops[:-1] >= EDGE_MISSING) & (lefts[:, 1:] >= EDGE_MISSING)
+        outlined = set(zip(*np.nonzero(corners)))
+        names, prices, counts = read_labels(screen, cols, rows, scale, outlined, seen)
         labelled = np.array([[n in index.by_name for n in row] for row in names])
         priced = np.array(prices, bool) if prices else np.zeros_like(labelled)
-        tops, lefts = cell_edges(*masks, cols, rows)
         taken = np.zeros((len(rows), len(cols)), bool)
         return cls(
             cols, rows, names, prices, counts, labelled, priced, tops, lefts, taken
@@ -157,8 +168,10 @@ def scan(
     sizes = set(index.feats) | {(h, w) for w, h in index.feats}
     masks = line_masks(img)
     found = []
+    seen = {}  # names read so far, see read_labels
     for cols, rows in stash_only(find_grids(img, masks)):
-        grid = _Grid.read(screen, scale, cols, rows, masks, index)
+        grid = _Grid.read(screen, scale, cols, rows, masks, index, seen)
+        stacks = {}  # items that stack, by their bottom right cell
         for r in range(len(rows)):
             for c in range(len(cols)):
                 if grid.taken[r, c]:
@@ -170,19 +183,27 @@ def scan(
                 grid.taken[r : r + cand.hs, c : c + cand.ws] = True
                 x, y = cols[c][0], rows[r][0]
                 w, h = cand.ws * S + 1, cand.hs * S + 1
-                found.append(
-                    Detection(
-                        index.ids[cand.size][cand.pos],
-                        round(x * scale),
-                        round(y * scale),
-                        round(w * scale),
-                        round(h * scale),
-                        score,
-                        cand.rotated,
-                        _found_in_raid(img, x, y, w, h),
-                        by_name,
-                    )
+                # a price proves that this is a Sell screen, not one without text
+                if grid.sell_screen and grid.priced.any() and _grayed_out(img, x, y, w):
+                    continue
+                item = Detection(
+                    index.ids[cand.size][cand.pos],
+                    round(x * scale),
+                    round(y * scale),
+                    round(w * scale),
+                    round(h * scale),
+                    score,
+                    cand.rotated,
+                    _found_in_raid(img, x, y, w, h),
+                    by_name,
                 )
+                found.append(item)
+                if item.item_id in index.max_stack:
+                    stacks[r + cand.hs - 1, c + cand.ws - 1] = item
+        # only these: a magazine's rounds or an item's uses look like a stack size
+        for cell, n in read_stacks(screen, cols, rows, scale, stacks).items():
+            if n <= index.max_stack[stacks[cell].item_id] * STACK_SLACK:
+                stacks[cell].count = n
     return _dedupe(found)
 
 
@@ -190,29 +211,44 @@ def _identify(img, grid: _Grid, r, c, index, sizes, threshold):
     """(score, candidate, identified by name) for the item at (r, c), or None."""
     x, y = grid.cols[c][0], grid.rows[r][0]
     by_icon, by_name = _icon_and_name_candidates(img, grid, r, c, index, sizes)
-    price = grid.prices[r][c] if grid.prices else 0
-    by_price = _price_candidates(img, grid, r, c, price, index)
-    tried = list(
-        {cand for _, cand in sorted(by_icon, reverse=True)[:VERIFY]}
-        | by_name
-        | by_price
-    )
-    if not tried:
-        return None
-    scores = _pool.map(lambda cand: match_candidate(img, x, y, cand, index), tried)
-    scored = list(zip(scores, tried))
 
-    named = [s for s in scored if s[1] in by_name]
+    def scores(tried) -> list[tuple[float, Candidate]]:
+        found = _pool.map(lambda cand: match_candidate(img, x, y, cand, index), tried)
+        return list(zip(found, tried))
+
+    def empty_score(cand: Candidate) -> float:
+        return match(img, x, y, cand.ws, cand.hs, empty_cells(cand.ws, cand.hs), False)
+
+    named = scores(by_name)  # first, for the others are not needed if one fits
     if named and max(named)[0] >= NAME_MIN:
         score, cand = max(named)
-        return score, cand, True
+        # a modded weapon can leave its name over a cell that looks empty
+        return (score, cand, True) if score > empty_score(cand) else None
+
+    price = grid.prices[r][c] if grid.prices else 0
+    by_price = _price_candidates(img, grid, r, c, price, index)
+    best = {cand for _, cand in sorted(by_icon, reverse=True)[:VERIFY]}
+    scored = named + scores((best | by_price) - by_name)
+
+    def wrong_name(cand: Candidate) -> bool:
+        item_id = index.ids[cand.size][cand.pos]
+        text = grid.names[r][c + cand.ws - 1]
+        return item_id not in index.dogtags and other_name(
+            text, index.names[item_id], cand.ws > 1
+        )
+
+    scored = [s for s in scored if not wrong_name(s[1])]
+    if not scored:
+        return None
 
     def name_elsewhere(cand: Candidate) -> bool:
         # a known name in this candidate's top right cell that did not match
         # it means the icon is wrong
         return grid.labelled[r, c + cand.ws - 1]
 
-    supported = [s for s in scored if s[1] in by_price and s[0] >= PRICE_MIN]
+    # many items cost about the same, and a worn item's price fits others
+    floor = max(PRICE_MIN, max(scored)[0] - PRICE_TIE)
+    supported = [s for s in scored if s[1] in by_price and s[0] >= floor]
     # an unpriced item on a Sell screen is not for sale: trust learned icons
     # only where a price or a name screen backs them up
     if price or not grid.sell_screen:
@@ -231,8 +267,7 @@ def _identify(img, grid: _Grid, r, c, index, sizes, threshold):
     if score < threshold or name_elsewhere(cand):
         return None
     # small, mostly transparent icons match empty cells well too
-    empty = match(img, x, y, cand.ws, cand.hs, empty_cells(cand.ws, cand.hs), False)
-    if score - empty < EMPTY_GAP:
+    if score - empty_score(cand) < EMPTY_GAP:
         return None
     return score, cand, False
 
@@ -293,6 +328,15 @@ def _price_candidates(img, grid: _Grid, r, c, price, index) -> set[Candidate]:
             sorted(out, key=lambda cand: -similarity(img, x, y, cand, index))[:VERIFY]
         )
     return out
+
+
+def _grayed_out(img, x, y, w) -> bool:
+    """Whether the trader of this Sell screen does not buy the item at (x, y).
+
+    Such an item is dimmed and has no price, so its label row has no light text.
+    That is certain even where a price can't be read.
+    """
+    return img[y + 1 : y + LABEL_H, x + 1 : x + w - 1].max() <= TEXT_MIN
 
 
 def _found_in_raid(img, x, y, w, h) -> bool | None:

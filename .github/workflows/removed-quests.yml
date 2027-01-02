@@ -1,0 +1,73 @@
+name: Removed quests
+
+# Refresh the list of removed quests that the app downloads. It is the only
+# file on the data branch. When something looks wrong the run fails and the
+# published list stays as it is.
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+    inputs:
+      allow_large_change:
+        description: Publish even if many quests changed (check the failed run first)
+        type: boolean
+        default: false
+  # A test run that publishes nothing.
+  pull_request:
+    paths:
+      - .github/scripts/removed_quests.py
+      - .github/workflows/removed-quests.yml
+
+permissions:
+  contents: write # to push to the data branch
+
+concurrency:
+  group: removed-quests-${{ github.ref }}
+
+jobs:
+  update:
+    name: Update the list
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false # only the last step may push
+
+      - name: Get the published list
+        # ls-remote exits with 2 when there is no data branch yet: the first
+        # run starts one without history. Any other error stops the run.
+        run: |
+          code=0
+          git ls-remote --exit-code origin refs/heads/data || code=$?
+          if [ "$code" = 0 ]; then
+            git fetch --depth 1 origin refs/heads/data:refs/heads/data
+            git worktree add data data
+          elif [ "$code" = 2 ]; then
+            git worktree add --orphan -b data data
+          else
+            exit "$code"
+          fi
+
+      - name: Make the new list
+        env:
+          ALLOW: ${{ inputs.allow_large_change && '--allow-large-change' || '' }}
+        run: |
+          python3 .github/scripts/removed_quests.py data/removed-quests.json $ALLOW
+          cat data/removed-quests.json
+
+      - name: Publish
+        if: github.ref == 'refs/heads/main'
+        # Commits every day, as checkedAt always changes. That shows the list
+        # is still checked, and should count as activity: GitHub turns off
+        # schedules in public repositories after 60 days without activity.
+        working-directory: data
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh auth setup-git
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add removed-quests.json
+          git commit -m "chore(data): check removed quests"
+          git push origin refs/heads/data

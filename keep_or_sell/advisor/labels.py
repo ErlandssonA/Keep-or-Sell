@@ -31,18 +31,20 @@ def need_summary(needs: list[Need]) -> str:
     )
 
 
-def label(a: Advice) -> tuple[str, str]:
-    """Two short lines to print on the item in the overlay."""
+def label(a: Advice) -> tuple[str, ...]:
+    """Short lines to print on the item in the overlay, the last one optional."""
     if a.flea_level:
         return "KEEP Flea", f"Lvl {a.flea_level} {short_rub(a.price)} ₽"
     if a.action == Action.KEEP and not a.needs:
         return "KEEP Ammo", f"Pen {a.pen} {a.ammo_rank}"
     if a.action == Action.KEEP:
-        first = a.needs[0]
+        # the need this copy fills, not one with another FIR requirement
+        first = next((n for n in a.needs if n.fir == a.requires_fir), a.needs[0])
         kind = "Hideout" if first.kind == "hideout" else "Quest"
         return f"KEEP {kind}", first.source
     if a.action in (Action.FLEA, Action.TRADER):
-        return f"{short_rub(a.price)} ₽", a.where
+        lines = f"{short_rub(a.price)} ₽", a.where
+        return (*lines, f"{a.elsewhere} elsewhere") if a.elsewhere else lines
     if a.action == Action.MONEY:
         return "Money", ""
     return "No buyer", ""

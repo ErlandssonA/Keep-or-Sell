@@ -19,6 +19,8 @@ from .text import norm_name
 FEATURE_RES = 6  # feature pixels per slot side for the fast pre-filter
 PRICE_TOLERANCE = 0.03  # trader prices drift a little with reputation
 
+DOGTAGS = "6aa0113024680d57d406b661"  # tarkov.dev's category
+
 # Background tint per item (RGB), drawn over the cell at alpha 77. From RatStash.
 BG_COLORS = {
     "default": (127, 127, 127),
@@ -113,6 +115,11 @@ class IconIndex:
             size: np.stack([feature(img, size) for img in imgs])
             for size, imgs in self.imgs.items()
         }
+        self.names = {i: norm_name(v.get("shortName", "")) for i, v in items.items()}
+        # these show a player's name instead of their own
+        self.dogtags = {
+            i for i, v in items.items() if DOGTAGS in (v.get("categories") or [])
+        }
         # normalized short name -> icons, for names read off the screen
         self.by_name: dict[str, list[tuple[Size, int]]] = {}
         # item id -> its icons (one per footprint, plus a learned one)
@@ -120,9 +127,14 @@ class IconIndex:
         for size, ids in self.ids.items():
             for pos, item_id in enumerate(ids):
                 self.entries.setdefault(item_id, []).append((size, pos))
-                name = norm_name(items[item_id].get("shortName", ""))
-                if name:
+                if name := self.names[item_id]:
                     self.by_name.setdefault(name, []).append((size, pos))
+        # item id -> the most of it in one cell; money has more digits than are read
+        self.max_stack = {
+            item_id: most
+            for item_id, item in items.items()
+            if 1 < (most := item.get("stackMaxSize") or 1) < 1000
+        }
         # icons cut from the player's own screenshots: size -> {item id: pos}
         self.learned: dict[Size, dict[str, int]] = {}
         self.set_prices(items)
@@ -155,11 +167,18 @@ class IconIndex:
         return pos in self.learned.get(size, {}).values()
 
     def set_prices(self, items: dict):
-        """Index what traders pay per unit, to find items by their price."""
+        """Index what traders pay per unit, to find items by their price.
+
+        The player's loyalty levels are not known here, so every level counts.
+        Prices are in the trader's currency, as the Sell screen shows them.
+        """
         self.by_price = sorted(
-            (offer["priceRUB"], item_id)
-            for item_id, item in items.items()
-            for offer in item.get("sellToTrader") or []
+            {
+                ((offer.get("price") or offer["priceRUB"]) * rate, item_id)
+                for item_id, item in items.items()
+                for offer in item.get("sellToTrader") or []
+                for _, _, rate in offer.get("rates") or [(1, 0, 1)]
+            }
         )
 
     def priced(self, unit_price: float) -> set[str]:

@@ -18,6 +18,7 @@ MAX_LEVEL = 79  # the level cap: a quest cutoff here keeps every quest
 # "Hand over any N of these" objectives accept many items, so no single one
 # of them is worth holding on to.
 MAX_OPTIONS = 5
+FEE_BONUS = "RagfairCommission"  # the game's name for a lower flea fee
 ITEM_OBJECTIVES = ("giveItem", "plantItem", "findItem")
 
 
@@ -61,6 +62,20 @@ class _Progress:
             p.part_counts[part["id"]] = done
         p.faction = progress.get("pmcFaction")
         return p
+
+
+def has_fee_cut(stations: dict, progress: dict) -> bool:
+    """Whether the player built the hideout level that lowers the flea fee.
+
+    That is Intelligence Center 3, found by its bonus: no name or id to keep.
+    """
+    built = _Progress.parse(progress).built_levels
+    return any(
+        level["id"] in built
+        and any(b.get("type") == FEE_BONUS for b in level.get("bonuses") or [])
+        for station in stations.values()
+        for level in station["levels"]
+    )
 
 
 def unlock_levels(tasks: dict) -> dict[str, int]:
