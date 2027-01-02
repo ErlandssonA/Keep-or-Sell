@@ -1,0 +1,173 @@
+{
+  "schemaVersion": 1,
+  "checkedAt": "2027-01-02T04:09:06Z",
+  "source": "Quest pages with Template:Historical content on the Escape from Tarkov Wiki, https://escapefromtarkov.fandom.com",
+  "license": "Wiki content by the Escape from Tarkov Wiki contributors, CC BY-NC-SA, https://www.fandom.com/licensing",
+  "removed": [
+    {
+      "id": "5d6fb2c086f77449da599c24",
+      "name": "An Apple a Day Keeps the Doctor Away",
+      "wikiLink": "https://escapefromtarkov.fandom.com/wiki/An_Apple_a_Day_Keeps_the_Doctor_Away"
+    },
+    {
+      "id": "5c0d0d5086f774363760aef2",
+      "name": "Athlete",
+      "wikiLink": "https://escapefromtarkov.fandom.com/wiki/Athlete"
+    },
+    {
+      "id": "5a27bb5986f7741dfb660900",
+      "name": "Cargo X - Part 3",
+      "wikiLink": "https://escapefromtarkov.fandom.com/wiki/Cargo_X_-_Part_3"
+    },
+    {
+      "id": "5ae4499a86f77449783815db",
+      "name": "Charisma Brings Success",
+      "wikiLink": "https://escapefromtarkov.fandom.com/wiki/Charisma_Brings_Success"
+    },
+    {
+      "id": "675c04f4db8807b75d0f38e8",
+      "name": "Closer to the People",
+      "wikiLink": "https://escapefromtarkov.fandom.com/wiki/Closer_to_the_People"
+    },
+    {
+      "id": "63ab180c87413d64ae0ac20a",
+      "name": "Dangerous Road",
+      "wikiLink": "https://escapefromtarkov.fandom.com/wiki/Dangerous_Road"
+    },
+    {
+      "id": "6179acbdc760af5ad2053585",
+      "name": "Easy Job - Part 2",
+      "wikiLink": "https://escapefromtarkov.fandom.com/wiki/Easy_Job_-_Part_2"
+    },
+    {
+      "id": "5ac3460c86f7742880308185",
+      "name": "Farming - Part 2",
+      "wikiLink": "https://escapefromtarkov.fandom.com/wiki/Farming_-_Part_2"
+    },
+    {
+      "id": "5c0bdb5286f774166e38eed4",
+      "name": "Flint",
+      "wikiLink": "https://escapefromtarkov.fandom.com/wiki/Flint"
+    },
+    {
+      "id": "5a27d2af86f7744e1115b323",
+      "name": "Friend From the West - Part 2",
+      "wikiLink": "https://escapefromtarkov.fandom.com/wiki/Friend_From_the_West_-_Part_2"
+    },
+    {
+      "id": "64e7b99017ab941a6f7bf9d7",
+      "name": "Gendarmerie - Mall Cop",
+      "wikiLink": "https://escapefromtarkov.fandom.com/wiki/Gendarmerie_-_Mall_Cop"
+    },
+    {
+      "id": "64e7b9a4aac4cd0a726562cb",
+      "name": "Gendarmerie - Tickets, Please",
+      "wikiLink": "https://escapefromtarkov.fandom.com/wiki/Gendarmerie_-_Tickets%2C_Please"
+    },
+    {
+      "id": "639135b04ed9512be67647d7",
+      "name": "Glory to CPSU - Part 1",
+      "wikiLink": "https://escapefromtarkov.fandom.com/wiki/Glory_to_CPSU_-_Part_1"
+    },
+    {
+      "id": "639135cd8ba6894d155e77cb",
+      "name": "House Arrest - Part 2",
+      "wikiLink": "https://escapefromtarkov.fandom.com/wiki/House_Arrest_-_Part_2"
+    },
+    {
+      "id": "5ac3479086f7742880308199",
+      "name": "Insider",
+      "wikiLink": "https://escapefromtarkov.fandom.com/wiki/Insider"
+    },
+    {
+      "id": "596a101f86f7741ddb481582",
+      "name": "Kind of Sabotage",
+      "wikiLink": "https://escapefromtarkov.fandom.com/wiki/Kind_of_Sabotage"
+    },
+    {
+      "id": "59c93e8e86f7742a406989c4",
+      "name": "Loyalty Buyout",
+      "wikiLink": "https://escapefromtarkov.fandom.com/wiki/Loyalty_Buyout"
+    },
+    {
+      "id": "5d6fbc2886f77449d825f9d3",
+      "name": "Mentor",
+      "wikiLink": "https://escapefromtarkov.fandom.com/wiki/Mentor"
+    },
+    {
+      "id": "5ae449a586f7744bde357696",
+      "name": "No Fuss Needed",
+      "wikiLink": "https://escapefromtarkov.fandom.com/wiki/No_Fuss_Needed"
+    },
+    {
+      "id": "5ae448a386f7744d3730fff0",
+      "name": "Only Business",
+      "wikiLink": "https://escapefromtarkov.fandom.com/wiki/Only_Business"
+    },
+    {
+      "id": "5c12452c86f7744b83469073",
+      "name": "Perfect Mediator",
+      "wikiLink": "https://escapefromtarkov.fandom.com/wiki/Perfect_Mediator"
+    },
+    {
+      "id": "6573387d0b26ed4fde798de3",
+      "name": "Pets Won't Need It - Part 2",
+      "wikiLink": "https://escapefromtarkov.fandom.com/wiki/Pets_Won't_Need_It_-_Part_2"
+    },
+    {
+      "id": "5c0be5fc86f774467a116593",
+      "name": "Private Clinic",
+      "wikiLink": "https://escapefromtarkov.fandom.com/wiki/Private_Clinic"
+    },
+    {
+      "id": "675c1ec7a46173572a0bf20a",
+      "name": "Rite of Passage",
+      "wikiLink": "https://escapefromtarkov.fandom.com/wiki/Rite_of_Passage"
+    },
+    {
+      "id": "596a204686f774576d4c95de",
+      "name": "Sanitary Standards - Part 2",
+      "wikiLink": "https://escapefromtarkov.fandom.com/wiki/Sanitary_Standards_-_Part_2"
+    },
+    {
+      "id": "5d25e48d86f77408251c4bfb",
+      "name": "Shady Business",
+      "wikiLink": "https://escapefromtarkov.fandom.com/wiki/Shady_Business"
+    },
+    {
+      "id": "5ac346cf86f7741d63233a02",
+      "name": "Signal - Part 3",
+      "wikiLink": "https://escapefromtarkov.fandom.com/wiki/Signal_-_Part_3"
+    },
+    {
+      "id": "5ac346e886f7741d6118b99b",
+      "name": "Signal - Part 4",
+      "wikiLink": "https://escapefromtarkov.fandom.com/wiki/Signal_-_Part_4"
+    },
+    {
+      "id": "5a03173786f77451cb427172",
+      "name": "Spa Tour - Part 2",
+      "wikiLink": "https://escapefromtarkov.fandom.com/wiki/Spa_Tour_-_Part_2"
+    },
+    {
+      "id": "5a27ba9586f7741b543d8e85",
+      "name": "Spa Tour - Part 6",
+      "wikiLink": "https://escapefromtarkov.fandom.com/wiki/Spa_Tour_-_Part_6"
+    },
+    {
+      "id": "5b47876e86f7744d1c353205",
+      "name": "The Blood of War - Part 2",
+      "wikiLink": "https://escapefromtarkov.fandom.com/wiki/The_Blood_of_War_-_Part_2"
+    },
+    {
+      "id": "5ede567cfa6dc072ce15d6e3",
+      "name": "The Bunker - Part 2",
+      "wikiLink": "https://escapefromtarkov.fandom.com/wiki/The_Bunker_-_Part_2"
+    },
+    {
+      "id": "5d25e2a986f77409dd5cdf2a",
+      "name": "The Survivalist Path - Combat Medic",
+      "wikiLink": "https://escapefromtarkov.fandom.com/wiki/The_Survivalist_Path_-_Combat_Medic"
+    }
+  ]
+}
