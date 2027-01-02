@@ -43,7 +43,7 @@ ICON_MIN = 0.75  # needed by an icon match with no other evidence
 NAME_MIN = 0.15  # needed when the item's name was read; the name is the proof
 PRICE_MIN = 0.55  # needed when the trader's price fits the item
 LEARNED_MIN = 0.6  # needed against an icon learned from the player's game
-PRICE_TIE = 0.15  # a fitting price outweighs a slightly better icon match
+PRICE_TIE = 0.15  # a fitting price outweighs an icon match better by up to this
 EMPTY_GAP = 0.12  # an item must match this much better than empty cells
 # tarkov.dev's largest stack can be behind the game: 70 for 9x39, which has 80
 STACK_SLACK = 1.5
@@ -246,7 +246,9 @@ def _identify(img, grid: _Grid, r, c, index, sizes, threshold):
         # it means the icon is wrong
         return grid.labelled[r, c + cand.ws - 1]
 
-    supported = [s for s in scored if s[1] in by_price and s[0] >= PRICE_MIN]
+    # many items cost about the same, and a worn item's price fits others
+    floor = max(PRICE_MIN, max(scored)[0] - PRICE_TIE)
+    supported = [s for s in scored if s[1] in by_price and s[0] >= floor]
     # an unpriced item on a Sell screen is not for sale: trust learned icons
     # only where a price or a name screen backs them up
     if price or not grid.sell_screen:

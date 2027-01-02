@@ -209,8 +209,9 @@ as open. Prices refresh every 15 minutes, or with **Refresh prices**.
   clearly not FIR is not kept for a need that requires FIR. When unsure, it
   keeps the item.
 - **Trader value**: what the trader pays at your loyalty level, up to 25% more than
-  at level 1. Levels saved in TarkovTracker count. For other traders, the app
-  takes the highest level your player level allows.
+  at level 1. If TarkovTracker has any of your trader levels, the app uses those,
+  and level 1 for the traders missing there. Otherwise it takes the highest level
+  your player level allows.
 - **Flea value**: the lowest current listing or the 24-hour average, whichever is
   lower, minus the listing fee. A single overpriced listing then doesn't count as
   the price. The fee is tarkov.dev's
@@ -268,7 +269,7 @@ you pick another mode.
 - A stack size that can't be read for certain counts as one, so its value is
   then too low. Stacks of money are not counted.
 - Trader loyalty also needs reputation, which the app only knows if TarkovTracker
-  has your trader levels. Without them, a trader you have too little reputation
+  has your trader levels, so save all of them there. Without any, a trader you have too little reputation
   with pays less than the app says: about 4% less per level, and up to 11% at Ref.
 - Assembled weapons are usually not recognized, since their icon depends on
   the attachments. Unknown items are left unmarked rather than guessed.
@@ -380,7 +381,8 @@ release number to offer updates; it sends nothing about you. There is no telemet
    left and the stack size at its bottom right. Price divided by stack size is
    matched against tarkov.dev's trader prices (within 3%) at every loyalty level,
    in euros for a trader who pays in euros, to shortlist items,
-   and the icon decides between them. Items the trader doesn't buy are dimmed and
+   and the icon decides between them. An item that looks clearly more alike wins
+   even if its price doesn't fit: worn items sell for less. Items the trader doesn't buy are dimmed and
    have no price, so those are skipped.
 8. Items that stack, such as ammo, get their stack size read at the bottom right
    on every screen. It must be certain and not far above tarkov.dev's maximum

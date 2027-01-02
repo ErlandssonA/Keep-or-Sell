@@ -75,6 +75,11 @@ class TraderRates(unittest.TestCase):
         self.assertEqual({rate for *_, rate in fence}, {1})
         self.assertEqual(rates(), [])
         self.assertEqual(rates((1, 1, 0)), [])  # buys nothing
+        self.assertEqual(
+            rates((1, 1, 0.4), (None, 9, 0.5), (2, None, 0.5), (3, 9, None)),
+            [(1, 1, 1)],
+        )
+        self.assertEqual(gamedata._trader_rates({"levels": [{"level": 1}]}), [])
 
 
 class RemovedQuests(unittest.TestCase):

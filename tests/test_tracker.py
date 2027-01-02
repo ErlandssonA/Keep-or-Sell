@@ -99,6 +99,9 @@ class Progress(unittest.TestCase):
             {"data": {"tasksProgress": [{"complete": True}]}},
             {"data": {**DATA, "hideoutPartsProgress": [{"id": "a", "count": "2"}]}},
             {"data": {**DATA, "playerLevel": "high"}},
+            {"data": {**DATA, "tradersProgress": 5}},
+            {"data": {**DATA, "tradersProgress": True}},
+            {"data": {**DATA, "tradersProgress": [{"id": [], "level": 2}]}},
         ):
             with self.subTest(answer=answer):
                 text, _ = self.fetch("PVP_secret", answer=answer)

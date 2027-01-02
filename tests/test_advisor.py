@@ -249,8 +249,9 @@ class Advise(unittest.TestCase):
         known = [{"id": "t1", "level": 2, "reputation": 0.6}]  # from TarkovTracker
         self.assertEqual(pays(60, tradersProgress=known), 4182)
         self.assertEqual(pays(1, tradersProgress=known), 4182)
-        other = [{"id": "t2", "level": 1}, {"id": "t1"}]  # t1's level is not known
-        self.assertEqual(pays(60, tradersProgress=other), 4545)
+        other = [{"id": "t2", "level": 3}]  # TarkovTracker leaves out level 1
+        self.assertEqual(pays(60, tradersProgress=other), 4000)
+        self.assertEqual(pays(60, tradersProgress=[]), 4545)
 
     def test_flea_value_is_the_lower_of_lowest_offer_and_average(self):
         g = game()

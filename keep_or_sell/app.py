@@ -588,7 +588,9 @@ class App:
             self.update_button.configure(
                 text=f"Update to {tag}", command=lambda: self._install_update(asset)
             )
-            self.update_button.pack(side="right")
+            # before the others: on a small screen those get squeezed, not this one
+            first = self.update_button.master.pack_slaves()[0]
+            self.update_button.pack(side="right", before=first)
         elif kind == "update_failed":
             self.updating = False
             self.update_button.state(["!disabled"])

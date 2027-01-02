@@ -28,8 +28,8 @@ class Advisor:
 
     progress is TarkovTracker's progress document, or None to treat every
     quest and hideout level as open. Its player level and hideout override
-    the player_level and intel_center_3 settings. A trader's loyalty level
-    comes from it too, or else is the highest the player's level allows.
+    the player_level and intel_center_3 settings. Loyalty levels come from it
+    too, if it has any, or else are the highest the player's level allows.
     """
 
     def __init__(
@@ -46,7 +46,7 @@ class Advisor:
         self.trader_levels = {
             t["id"]: t["level"]
             for t in (progress or {}).get("tradersProgress") or []
-            if isinstance(t, dict) and "id" in t and isinstance(t.get("level"), int)
+            if isinstance(t.get("level"), int)
         }
         self.flea_min_gain = int(s.get("flea_min_gain", 5000))
         mode = s.get("ammo_keep")
@@ -94,7 +94,8 @@ class Advisor:
 
     def _rate(self, offer: dict) -> float:
         """What the trader pays this player, compared to loyalty level 1."""
-        known = self.trader_levels.get(offer["trader"])
+        # TarkovTracker leaves out traders at level 1, once it has any
+        known = self.trader_levels.get(offer["trader"], 1 if self.trader_levels else 0)
         return max(
             (
                 rate

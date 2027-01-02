@@ -15,6 +15,7 @@ LISTS = (
     "taskObjectivesProgress",
     "hideoutModulesProgress",
     "hideoutPartsProgress",
+    "tradersProgress",
 )
 
 

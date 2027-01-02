@@ -243,6 +243,22 @@ class Stacks(unittest.TestCase):
                         marks = [fir for *_, fir, _ in cells[:3]]
                         self.assertEqual([d.fir for d in dets[:3]], marks)
 
+    def test_a_fitting_price_does_not_beat_a_far_better_icon(self):
+        twin = self.icons["MAG"].copy()
+        noise = np.random.default_rng(1).normal(0, 60, twin.shape[:2])
+        twin[..., :3] = np.clip(twin[..., :3] + noise[..., None], 0, 255)
+        cv2.imwrite(str(self.folder / "TWIN.png"), twin)
+        self.items["TWIN"] = {"types": [], "shortName": "TWIN"}
+        self.items["TWIN"]["sellToTrader"] = [{"priceRUB": 1500}]
+        index = vision.IconIndex(self.folder, self.items)
+        img = self.draw([*SELL[:2], ("MAG", "1500", "", False, 1)], 1)  # worn
+        spot = img[20 : 21 + S, 20 + 2 * S : 21 + 3 * S]
+        twin = index.imgs[1, 1][index.ids[1, 1].index("TWIN")]
+        score = vision.matcher.match(spot, 0, 0, 1, 1, twin, False)
+        self.assertGreater(score, vision.scanner.PRICE_MIN)  # good enough alone
+        found = {d.item_id for d in vision.scan(img, index, 1)}
+        self.assertEqual(found, {"PS", "MAG"})
+
     def test_items_the_trader_does_not_buy_are_skipped(self):
         for scale in (1, 4 / 3, 2):
             with self.subTest(scale=scale):

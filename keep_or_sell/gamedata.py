@@ -148,7 +148,12 @@ def _set_season_prices(items: dict, flea: dict, prices: dict):
 
 def _trader_rates(trader: dict) -> list[tuple[int, int, float]]:
     """(loyalty level, player level it needs, pay compared to level 1) per level."""
-    levels = trader.get("levels") or []
+    fields = ("level", "requiredPlayerLevel", "payRate")
+    levels = [
+        lv
+        for lv in trader.get("levels") or []
+        if all(isinstance(lv.get(f), (int, float)) for f in fields)
+    ]
     first = next((lv["payRate"] for lv in levels if lv["level"] == 1), 0)
     if not first:
         return []
