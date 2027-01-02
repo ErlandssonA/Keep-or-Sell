@@ -1,22 +1,24 @@
 name: Label
 
-# Label pull requests by the type in their title. pull_request_target can also
-# label pull requests from forks, so never check out or run their code here.
+# Label pull requests by the type in their title. Those from forks are skipped:
+# GitHub gives them no write access, and blocks pull_request_target by default.
 on:
-  pull_request_target:
-    types: [opened, edited, reopened, synchronize]
+  pull_request:
+    types: [opened, edited, reopened]
 
 permissions:
   pull-requests: write
 
 concurrency:
   group: label-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   label:
     name: Label by title
-    if: github.event.pull_request.user.login != 'dependabot[bot]'
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository
+      && github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     steps:
       - name: Set the label
