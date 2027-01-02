@@ -12,6 +12,7 @@ TEXT = "#ececec"
 MUTED = "#8a8a8e"
 ACCENT = "#3b5bd6"
 ACCENT_HOVER = "#4a6ae0"
+LINK = "#8fa6ff"  # the accent, light enough for text
 FONT = "Segoe UI"
 
 WARNING = "#f2a516"
@@ -28,7 +29,8 @@ ACTION_COLORS = {
 
 def apply(root: tk.Tk):
     """Style every widget of the app. Extra styles: Muted.TLabel, Hint.TLabel,
-    Heading.TLabel, Warning.TLabel, Total.TLabel, Link.TLabel and Accent.TButton."""
+    Heading.TLabel, Warning.TLabel, Total.TLabel, Link.TLabel, Accent.TButton
+    and Outline.TButton."""
     st = ttk.Style(root)
     st.theme_use("clam")  # the one built-in theme that honors these colors
     root.configure(bg=BG)
@@ -68,6 +70,13 @@ def apply(root: tk.Tk):
     )
     st.configure("Accent.TButton", background=ACCENT)
     st.map("Accent.TButton", background=[("active", ACCENT_HOVER)])
+    st.configure(
+        "Outline.TButton",
+        foreground=LINK,
+        bordercolor=ACCENT,
+        lightcolor=CARD,
+        darkcolor=CARD,
+    )
 
     focus = [("focus", ACCENT)]
     for field in ("TEntry", "TCombobox", "TSpinbox"):

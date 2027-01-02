@@ -64,7 +64,7 @@ class SettingsForm(ttk.Frame):
         )
 
         self._add(
-            ttk.Label(self, textvariable=self.unsaved, style="Hint.TLabel"),
+            ttk.Label(self, textvariable=self.unsaved, style="Warning.TLabel"),
             pady=("6p", "3p"),
         )
         self._add(

@@ -132,7 +132,7 @@ class App:
         button("Hide overlay", lambda: self.overlay.hide(), padx="6p")
         button("Refresh prices", lambda: self._load(force=True))
         button("Save debug image", self._save_debug, padx="6p")
-        button("Report a bug", self._report_bug)
+        button("Report a bug", self._report_bug, style="Outline.TButton")
         # packed on the right only once a newer release is found
         self.update_button = ttk.Button(
             bar, text="Update to v00.00.00", style="Accent.TButton"
