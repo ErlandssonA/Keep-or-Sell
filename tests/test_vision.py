@@ -315,12 +315,12 @@ class Stacks(unittest.TestCase):
                 self.assertIs(other_name(text, vision.norm_name(name), wide), other)
 
     def test_the_games_own_digits(self):
-        """From the screenshot in the README, where labels hide some numbers."""
+        """From a real screenshot, where labels hide some numbers."""
         sizes = {
             0: {0: 21, 1: 40, 3: 49, 4: 80, 5: 77, 6: 80, 7: 80, 8: 61},
             1: {2: 45, 3: 10, 6: 40, 7: 20, 8: 50, 9: 30},
         }
-        img = cv2.imread(str(Path(__file__).parents[1] / "docs" / "overlay.png"))
+        img = cv2.imread(str(Path(__file__).parent / "data" / "stacks.png"))
         scale = 4 / 3
         cols, rows = grid(65 / scale, 53 / scale, 10, 2)
         for r, c in np.ndindex(2, 10):  # paint over the labels' dark plates
