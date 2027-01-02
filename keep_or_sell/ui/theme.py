@@ -1,7 +1,7 @@
 """Colors and ttk styles: a dark theme that sits well next to the game."""
 
 import tkinter as tk
-from tkinter import ttk
+from tkinter import font, ttk
 
 from ..advisor import Action
 
@@ -27,8 +27,8 @@ ACTION_COLORS = {
 
 
 def apply(root: tk.Tk):
-    """Style every widget of the app. Extra styles: Muted.TLabel,
-    Warning.TLabel, Total.TLabel, Link.TLabel and Accent.TButton."""
+    """Style every widget of the app. Extra styles: Muted.TLabel, Hint.TLabel,
+    Heading.TLabel, Warning.TLabel, Total.TLabel, Link.TLabel and Accent.TButton."""
     st = ttk.Style(root)
     st.theme_use("clam")  # the one built-in theme that honors these colors
     root.configure(bg=BG)
@@ -55,11 +55,13 @@ def apply(root: tk.Tk):
         foreground=[("disabled", MUTED)],
     )
     st.configure("Muted.TLabel", foreground=MUTED)
+    st.configure("Hint.TLabel", foreground=MUTED, font=(FONT, 9))
+    st.configure("Heading.TLabel", font=(f"{FONT} Semibold", 10))
     st.configure("Warning.TLabel", foreground=WARNING)
     st.configure("Link.TLabel", foreground=MUTED, font=(FONT, 9))
     st.configure("Total.TLabel", font=(FONT, 11, "bold"))
 
-    st.configure("TButton", background=CARD, padding=(10, 4))
+    st.configure("TButton", background=CARD, padding=("7p", "3p"))
     pressed = [("pressed", LINE)]
     st.map(
         "TButton", background=[("active", LINE)], lightcolor=pressed, darkcolor=pressed
@@ -68,6 +70,8 @@ def apply(root: tk.Tk):
     st.map("Accent.TButton", background=[("active", ACCENT_HOVER)])
 
     focus = [("focus", ACCENT)]
+    for field in ("TEntry", "TCombobox", "TSpinbox"):
+        st.configure(field, padding=("3p", 1))
     st.map("TEntry", bordercolor=focus, lightcolor=focus)
     st.configure("TCombobox", background=CARD)  # the arrow button
     st.map(
@@ -83,13 +87,18 @@ def apply(root: tk.Tk):
         background=[],
         indicatorbackground=[("selected", ACCENT), ("active", LINE)],
     )
-    st.configure("TMenubutton", background=CARD, padding=(6, 2))
+    st.configure("TMenubutton", background=CARD, padding=("3p", 0))
     st.configure("TSpinbox", background=CARD)
     st.map("TSpinbox", background=[("active", LINE)], bordercolor=focus)
     st.configure("Vertical.TScrollbar", background=CARD, arrowcolor=MUTED)
 
+    line = font.Font(root, (FONT, 10)).metrics("linespace")
     st.configure(
-        "Treeview", background=CARD, fieldbackground=CARD, rowheight=24, borderwidth=0
+        "Treeview",
+        background=CARD,
+        fieldbackground=CARD,
+        rowheight=line + root.winfo_pixels("5p"),
+        borderwidth=0,
     )
     st.configure("Treeview.Heading", background=BG, foreground=MUTED, relief="flat")
     st.map(
@@ -110,3 +119,8 @@ def apply(root: tk.Tk):
         ("borderWidth", 0),
     ):
         root.option_add(f"*TCombobox*Listbox.{option}", value)
+
+
+def wrap(label: ttk.Label):
+    """Break the label's text at its own width, which must follow the window."""
+    label.bind("<Configure>", lambda e: label.configure(wraplength=e.width))

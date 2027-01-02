@@ -64,28 +64,28 @@ class App:
         root.title("Keep or Sell" if dev else f"Keep or Sell {__version__}")
         # the .ico has crisp small sizes for the title bar and taskbar
         root.iconbitmap(default=str(ASSETS / "icon.ico"))
-        root.geometry("1080x620")
         theme.apply(root)
         dark_title_bar(root, theme.BG)
 
         self.form = SettingsForm(root, self.settings, self._save_settings)
-        self.form.pack(fill="x")
-        # never narrower than the form, which grows with Windows' display scaling
-        root.update_idletasks()
-        root.minsize(max(860, self.form.winfo_reqwidth()), 420)
+        self.form.pack(side="left", anchor="n")
+        tk.Frame(root, width=1, background=theme.LINE).pack(side="left", fill="y")
+        self.main = ttk.Frame(root, padding="12p")
+        self.main.pack(side="left", fill="both", expand=True)
         self._build_toolbar()
         self.status = tk.StringVar(value="Starting...")
         self.status_line = ttk.Label(
-            root, textvariable=self.status, style="Muted.TLabel", padding=(12, 0)
+            self.main, textvariable=self.status, style="Muted.TLabel"
         )
-        self.status_line.pack(fill="x")
+        theme.wrap(self.status_line)
+        self.status_line.pack(fill="x", pady=("9p", 0))
         # problems with the hotkey and the loaded data, until they are solved
-        self.warning = ttk.Label(root, style="Warning.TLabel", padding=(12, 4, 12, 0))
-        self.warning.bind(
-            "<Configure>", lambda e: self.warning.configure(wraplength=e.width - 24)
-        )
-        self._build_footer()  # packed before the table, which takes the rest
-        self.results = Results(root)
+        self.warning = ttk.Label(self.main, style="Warning.TLabel")
+        theme.wrap(self.warning)
+        footer = self._build_footer()  # packed before the table, which takes the rest
+        self.results = Results(self.main)
+        footer.lift()  # Tab follows the stacking order: the table comes first
+        self._size_window()
         self.overlay = Overlay(root)
 
         self._warn([])
@@ -95,8 +95,28 @@ class App:
         root.after(REFRESH_MS, self._auto_refresh)
         self._check_updates()
 
+    def _size_window(self):
+        """Never smaller than what it holds, unless the screen is."""
+        root = self.root
+        # not shown yet, but its place is kept: it can appear at any time
+        self.update_button.pack(side="right")
+        root.update_idletasks()
+        least = root.winfo_reqwidth(), root.winfo_reqheight()
+        self.update_button.pack_forget()
+        # points, which grow with Windows' display scaling like the fonts do
+        room = (
+            root.winfo_screenwidth(),
+            root.winfo_screenheight() - root.winfo_pixels("60p"),  # taskbar, title
+        )
+        usual = root.winfo_pixels("930p"), root.winfo_pixels("480p")
+        least = [min(a, b) for a, b in zip(least, room)]
+        w, h = (min(max(a, b), c) for a, b, c in zip(usual, least, room))
+        root.minsize(*least)
+        # placed by hand: Windows could put the bottom of it below the screen
+        root.geometry(f"{w}x{h}+{(room[0] - w) // 2}+{(room[1] - h) // 2}")
+
     def _build_toolbar(self):
-        bar = ttk.Frame(self.root, padding=(12, 6))
+        bar = ttk.Frame(self.main)
         bar.pack(fill="x")
 
         def button(text, command, style="TButton", padx=0):
@@ -109,16 +129,18 @@ class App:
             lambda: self.root.after(SCAN_DELAY_MS, self.scan),
             style="Accent.TButton",
         )
-        button("Hide overlay", lambda: self.overlay.hide(), padx=6)
+        button("Hide overlay", lambda: self.overlay.hide(), padx="6p")
         button("Refresh prices", lambda: self._load(force=True))
-        button("Save debug image", self._save_debug, padx=6)
+        button("Save debug image", self._save_debug, padx="6p")
         button("Report a bug", self._report_bug)
         # packed on the right only once a newer release is found
-        self.update_button = ttk.Button(bar, style="Accent.TButton")
+        self.update_button = ttk.Button(
+            bar, text="Update to v00.00.00", style="Accent.TButton"
+        )
 
-    def _build_footer(self):
-        bar = ttk.Frame(self.root, padding=(12, 0, 12, 6))
-        bar.pack(side="bottom", fill="x")
+    def _build_footer(self) -> ttk.Frame:
+        bar = ttk.Frame(self.main)
+        bar.pack(side="bottom", fill="x", pady=("9p", 0))
         # only packed while the app remembers scans
         self.memory_bar = ttk.Frame(bar)
         ttk.Button(self.memory_bar, text="Clear", command=self._clear_memory).pack(
@@ -129,7 +151,7 @@ class App:
             self.memory_bar,
             textvariable=self.remembered,
             style="Muted.TLabel",
-            padding=(8, 0),
+            padding=("6p", 0),
         ).pack(side="left")
         self._show_memory()
         link = ttk.Label(
@@ -139,6 +161,11 @@ class App:
         link.bind("<Button-1>", lambda _: webbrowser.open(AUTHOR_URL))
         link.bind("<Enter>", lambda _: link.configure(foreground=theme.TEXT))
         link.bind("<Leave>", lambda _: link.configure(foreground=theme.MUTED))
+        version = "Test build" if __version__ == "dev" else f"Version {__version__}"
+        ttk.Label(bar, text=version, style="Hint.TLabel").pack(
+            side="right", padx=(0, "9p")
+        )
+        return bar
 
     def _say(self, message: str):
         """Show a status message; safe from any thread."""
@@ -151,7 +178,7 @@ class App:
         lines = [w for w in (self.hotkey_problem, *warnings) if w]
         self.warning.configure(text="\n".join(lines))
         if lines:
-            self.warning.pack(fill="x", after=self.status_line)
+            self.warning.pack(fill="x", pady=("3p", 0), after=self.status_line)
         else:
             self.warning.pack_forget()
 
@@ -166,6 +193,7 @@ class App:
         old = dict(self.settings)
         self.settings.update(changes)
         storage.save_settings(self.settings)
+        self.form.mark_saved()
         if old["remember_scans"] != self.settings["remember_scans"]:
             self._forget()
         # without one, try again: the other app may have let go of the key

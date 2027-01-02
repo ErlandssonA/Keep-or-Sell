@@ -144,8 +144,8 @@ fits: `2 elsewhere`.
   scan finds them again.
 - Trader screens and open containers are never remembered: there only the items
   on screen count.
-- After a scan the app says how many items are remembered, and so does the bottom
-  left of the window. Press **Clear** there to start over, for example after you
+- After a scan the app says how many items are remembered, and so does the line
+  below the list. Press **Clear** there to start over, for example after you
   sorted the stash. The memory also clears when you change the mode or token, when
   your needs change because you finished a quest or hideout level, when the app
   sees that the stash was sorted, and when you close the app. Items are forgotten
@@ -161,17 +161,20 @@ it, until it is solved.
 
 ## Settings
 
+The settings are on the left of the window. Press **Save settings** to use what you
+changed: until then it says **Unsaved changes** above the button.
+
 | Setting | What it does |
 | --- | --- |
 | **Mode** | PvP, PvE or PvP Seasonal prices and quests. Pick the mode you play. See [PvP Seasonal](#pvp-seasonal). If the data for a new mode can't be loaded, scanning waits until **Refresh prices** works, so you never get advice for the wrong mode. |
-| **TarkovTracker token** | Recommended. With a token the app knows your finished quests and hideout levels, your level and faction, so "keep" only shows what you still need. Without one, every quest and hideout level counts as open. |
+| **Token** | Your TarkovTracker token. Recommended. With a token the app knows your finished quests and hideout levels, your level and faction, so "keep" only shows what you still need. Without one, every quest and hideout level counts as open. |
 | **Hotkey** | `F8` by default. Combinations work too: `Ctrl+F9`, `Alt+Shift+S`. If another app uses the key, pick another, or close that app and press **Save settings** again. |
 | **Level** | Your level when no token is set. The flea unlocks at 15, and at 1 in PvP Seasonal. |
 | **Intel Center 3** | Check it if your Intelligence Center is level 3 and no token is set: it makes the flea fee 30% lower. With a token the app reads it from your hideout progress. |
-| **Keep ammo** | Which rounds (and ammo packs) are always kept: **Best**, **Good** (default), **Most** or **Off**. See [Ammo](#ammo). |
-| **Flea only if it pays ₽ more** | The flea must beat the best trader by this much, and by at least 10%, since listing takes time. Default 5000. |
+| **Ammo** | Which rounds (and ammo packs) are always kept: **Best**, **Good** (default), **Most** or **Off**. See [Ammo](#ammo). |
+| **Flea gain** | The flea must beat the best trader by this much, and by at least 10%, since listing takes time. Default 5000. |
 | **Never sell to** | Traders you don't want to sell to. The advice then uses your best other trader, or the flea. The list shows the traders of the mode you play once its data is loaded. |
-| **Keep for quests up to level** | Quests that unlock above this level are ignored, so items only they need get sell advice. 79 (default) keeps items for every quest. See [Endgame quests](#endgame-quests). |
+| **Quests up to** | Quests that unlock above this level are ignored, so items only they need get sell advice. 79 (default) keeps items for every quest. See [Endgame quests](#endgame-quests). |
 | **Remember earlier scans** | Off by default and experimental. Counts copies you scanned elsewhere in your stash, so extra ones are marked to sell. It can be wrong. See [Counting across scans](#counting-across-scans). |
 
 To get a token, sign in on [tarkovtracker.org](https://tarkovtracker.org), open
@@ -205,11 +208,16 @@ as open. Prices refresh every 15 minutes, or with **Refresh prices**.
 - **Found in raid**: the app looks for the game's FIR checkmark. A copy that is
   clearly not FIR is not kept for a need that requires FIR. When unsure, it
   keeps the item.
-- **Flea value**: lowest current listing minus the listing fee (tarkov.dev's
-  fee formula, 30% lower with a level 3 Intelligence Center). Flea-banned items never go to the flea.
+- **Trader value**: what the trader pays at your loyalty level, up to 25% more than
+  at level 1. Levels saved in TarkovTracker count. For other traders, the app
+  takes the highest level your player level allows.
+- **Flea value**: the lowest current listing or the 24-hour average, whichever is
+  lower, minus the listing fee. A single overpriced listing then doesn't count as
+  the price. The fee is tarkov.dev's
+  formula (30% lower with a level 3 Intelligence Center). Flea-banned items never go to the flea.
 - **Flea level**: the flea unlocks at level 15 (1 in PvP Seasonal), and many
   items need a higher level (20, 25, 30, 35 or 40). If you are at most 3 levels
-  away and the flea then pays more than the best trader by the **Flea only if it pays ₽ more**
+  away and the flea then pays more than the best trader by the **Flea gain**
   amount for every level still to go (5k for 1 level, 10k for 2, 15k for 3 by
   default), the item is kept and labeled `KEEP Flea`, `Lvl 25`. Otherwise it
   goes to the trader now. Your level comes from TarkovTracker, so keep it
@@ -229,7 +237,7 @@ penetration and the rank in its caliber, for example `Pen 30 #2/9`.
 
 ### Endgame quests
 
-Some late quests tie up a lot of valuable items. **Keep for quests up to level**
+Some late quests tie up a lot of valuable items. **Quests up to**
 lets you sell for them now. A quest's level counts the quests before it.
 
 | Unlocks at | Quests |
@@ -259,6 +267,9 @@ you pick another mode.
 
 - A stack size that can't be read for certain counts as one, so its value is
   then too low. Stacks of money are not counted.
+- Trader loyalty also needs reputation, which the app only knows if TarkovTracker
+  has your trader levels. Without them, a trader you have too little reputation
+  with pays less than the app says: about 4% less per level, and up to 11% at Ref.
 - Assembled weapons are usually not recognized, since their icon depends on
   the attachments. Unknown items are left unmarked rather than guessed.
 - Items with the same short name and a similar icon (some magazine variants)
@@ -367,7 +378,8 @@ release number to offer updates; it sends nothing about you. There is no telemet
    later scans compare against your game's own icons.
 7. On a trader's Sell screen, each item shows the trader's price at its top
    left and the stack size at its bottom right. Price divided by stack size is
-   matched against tarkov.dev's trader prices (within 3%) to shortlist items,
+   matched against tarkov.dev's trader prices (within 3%) at every loyalty level,
+   in euros for a trader who pays in euros, to shortlist items,
    and the icon decides between them. Items the trader doesn't buy are dimmed and
    have no price, so those are skipped.
 8. Items that stack, such as ammo, get their stack size read at the bottom right

@@ -1,21 +1,21 @@
-"""The results table under the settings, and the totals line above it."""
+"""The results table, and the totals line above it."""
 
 import tkinter as tk
 from tkinter import ttk
 
 from ..advisor import Action, Advice, need_summary, rub
-from .theme import ACTION_COLORS
+from .theme import ACTION_COLORS, wrap
 
-# (column, heading, width); the item name is the tree column "#0"
+# (column, heading, least width in points); the item name is the tree column "#0"
 COLUMNS = [
-    ("qty", "Qty", 50),
-    ("action", "Do", 60),
-    ("fir", "Needs FIR", 90),
-    ("where", "Sell to", 90),
-    ("each", "₽ each", 75),
-    ("total", "₽ total", 80),
-    ("slot", "₽ / slot", 75),
-    ("needs", "Needed for", 360),
+    ("qty", "Qty", 32),
+    ("action", "Do", 42),
+    ("fir", "Needs FIR", 60),
+    ("where", "Sell to", 66),
+    ("each", "₽ each", 60),
+    ("total", "₽ total", 62),
+    ("slot", "₽ / slot", 60),
+    ("needs", "Needed for", 150),
 ]
 NUMERIC = {"qty", "each", "total", "slot"}
 ACTION_ORDER = [Action.KEEP, Action.FLEA, Action.TRADER, Action.NONE, Action.MONEY]
@@ -32,26 +32,29 @@ class Results:
         self.reverse = False
         self.rows: list[str] = []  # the table's rows in the default order
         self.totals = tk.StringVar()
-        totals = ttk.Label(
-            root, textvariable=self.totals, style="Total.TLabel", padding=(12, 8)
-        )
-        totals.bind("<Configure>", lambda e: totals.configure(wraplength=e.width - 24))
-        totals.pack(fill="x")
-        frame = ttk.Frame(root, padding=(12, 0, 12, 12))
+        totals = ttk.Label(root, textvariable=self.totals, style="Total.TLabel")
+        wrap(totals)
+        totals.pack(fill="x", pady="6p")
+        frame = ttk.Frame(root)
         frame.pack(fill="both", expand=True)
         self.table = ttk.Treeview(
             frame, columns=[c for c, _, _ in COLUMNS], show="tree headings"
         )
         self.table.heading("#0", anchor="w")
-        self.table.column("#0", width=250)
+        self.table.column("#0", width=root.winfo_pixels("112p"))
         for col, _, width in COLUMNS:
             anchor = "e" if col in NUMERIC else "w"
             self.table.heading(col, anchor=anchor)
-            self.table.column(col, width=width, anchor=anchor, stretch=col == "needs")
+            self.table.column(
+                col,
+                width=root.winfo_pixels(f"{width}p"),
+                anchor=anchor,
+                stretch=col == "needs",
+            )
         scrollbar = ttk.Scrollbar(frame, orient="vertical", command=self.table.yview)
         self.table.configure(yscrollcommand=scrollbar.set)
+        scrollbar.pack(side="right", fill="y")  # first: it keeps its place
         self.table.pack(side="left", fill="both", expand=True)
-        scrollbar.pack(side="right", fill="y")
         for action, color in ACTION_COLORS.items():
             self.table.tag_configure(action, foreground=color)
         self._name_headings()

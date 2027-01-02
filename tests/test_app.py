@@ -137,6 +137,16 @@ class Races(unittest.TestCase):
         self.settle()
         self.assertEqual(self.app.advisor.level, 40)
 
+    def test_only_a_successful_save_marks_the_form_saved(self):
+        self.ready()
+        form = self.app.form
+        form.values.side_effect = ValueError("whole numbers")
+        self.app._save_settings()
+        form.mark_saved.assert_not_called()
+        form.values.side_effect = None
+        self.save(player_level=40)
+        form.mark_saved.assert_called_once_with()
+
     def test_refresh_during_a_load_is_not_lost(self):
         self.app._load(force=False)
         self.app._load(force=True)

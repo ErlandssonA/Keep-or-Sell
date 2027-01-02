@@ -1,4 +1,4 @@
-"""The results table and the overlay's labels, in real but hidden windows."""
+"""The settings, the results table and the overlay's labels, in real but hidden windows."""
 
 import tkinter as tk
 import unittest
@@ -51,7 +51,7 @@ class Traders(WindowTest):
 
     def test_choices_last_across_modes_and_refreshes(self):
         form = self.form()
-        self.assertEqual(form.trader_button["text"], "Nobody excluded")
+        self.assertEqual(form.trader_button["text"], "Nobody")
         form.set_traders(game(r="Ref", p="Prapor"))
         form.trader_menu.invoke(form._listed().index("Ref"))
         self.assertEqual(form.trader_button["text"], "Ref")
@@ -62,6 +62,64 @@ class Traders(WindowTest):
         form.set_traders(game(p="Prapor", s="Skier"))
         self.assertEqual(form._listed(), ["Prapor", "Skier"])
         self.assertEqual(form.values()["excluded_traders"], [])
+
+    def test_long_names_do_not_widen_the_panel(self):
+        self.root.update_idletasks()
+        widths = set()
+        for names in ([], ["A trader with a very long name " * 3], ["Ref", "Skier"]):
+            form = self.form(*names)
+            form.update_idletasks()
+            widths.add(form.winfo_reqwidth())
+        self.assertEqual(len(widths), 1)
+        self.assertEqual(form.trader_button["text"], "2 traders")
+
+
+class Unsaved(WindowTest):
+    def setUp(self):
+        super().setUp()
+        self.form = SettingsForm(self.root, dict(DEFAULTS), None)
+        self.form.set_traders(game(r="Ref"))
+
+    def says(self, text):
+        self.assertEqual(self.form.unsaved.get(), text)
+
+    def test_every_field_shows_until_it_is_reverted(self):
+        form = self.form
+        self.says("")
+        for var, value in (
+            (form.mode, "PvE"),
+            (form.level, 40),
+            (form.token, "PVP_x"),
+            (form.hotkey, "F9"),
+            (form.flea_gain, 1),
+            (form.quest_level, 41),
+            (form.ammo, "Best"),
+            (form.intel, True),
+            (form.remember, True),
+        ):
+            with self.subTest(value=value):
+                old = var.get()
+                var.set(value)
+                self.says("Unsaved changes")
+                var.set(old)
+                self.says("")
+        for shown in ("Unsaved changes", ""):
+            form.trader_menu.invoke(0)
+            self.says(shown)
+
+    def test_half_typed_numbers_count_as_changes(self):
+        for text in ("", "50x"):
+            self.form.setvar(str(self.form.flea_gain), text)
+            self.says("Unsaved changes")
+        self.form.setvar(str(self.form.flea_gain), "5000")
+        self.says("")
+
+    def test_saving_makes_the_fields_the_new_start(self):
+        self.form.remember.set(True)
+        self.form.mark_saved()
+        self.says("")
+        self.form.remember.set(False)
+        self.says("Unsaved changes")
 
 
 class Table(WindowTest):
