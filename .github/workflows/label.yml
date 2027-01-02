@@ -4,14 +4,14 @@ name: Label
 # GitHub gives them no write access, and blocks pull_request_target by default.
 on:
   pull_request:
-    types: [opened, edited, reopened, synchronize]
+    types: [opened, edited, reopened]
 
 permissions:
   pull-requests: write
 
 concurrency:
   group: label-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   label:
